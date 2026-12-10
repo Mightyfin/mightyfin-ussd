@@ -98,9 +98,10 @@ func TestNyaliHTTPThroughHandsetAndPosting(t *testing.T) {
 	p := &NyaliPayments{Client: api, Store: store}
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for _, step := range []struct{ answer, kind, want, flow string }{
-		{"29", "1", "Welcome George", "FC"}, {"1", "2", "Payment number", "FC"}, {"2", "2", "Enter the mobile-money number", "FC"},
-		{"0970000002", "2", "260970000002", "FC"}, {"1", "2", "Due K50.00", "FC"}, {"1", "2", "Maximum K1000.00", "FC"},
-		{"20", "2", "Pay ZMW 20.00", "FC"}, {"1", "2", "Please wait for the payment prompt.", "FB"}, {"1", "2", "Please wait for the payment prompt.", "FB"},
+		{"29", "1", "Welcome George", "FC"}, {"1", "2", "Borrower number", "FC"},
+		{"1", "2", "Due K50.00", "FC"}, {"1", "2", "Maximum K1000.00", "FC"}, {"20", "2", "Payment number", "FC"},
+		{"2", "2", "Enter the mobile-money number", "FC"}, {"0970000002", "2", "260970000002", "FC"},
+		{"1", "2", "Pay ZMW 20.00", "FC"}, {"2", "2", "Please wait for the payment prompt.", "FB"}, {"2", "2", "Please wait for the payment prompt.", "FB"},
 	} {
 		w := hobby(s, "nyali-http-real-client", "0970000001", step.answer, step.kind)
 		if w.Code != 200 || w.Header().Get("FreeFlow") != step.flow || !strings.Contains(w.Body.String(), step.want) {
@@ -125,7 +126,7 @@ func TestNyaliHTTPThroughHandsetAndPosting(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if posts != 1 || verifyCalls < 4 {
+	if posts != 1 || verifyCalls < 3 {
 		t.Fatal("collection or ownership checks", posts, verifyCalls)
 	}
 }

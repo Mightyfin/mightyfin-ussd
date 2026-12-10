@@ -19,6 +19,7 @@ import (
 type Entry struct {
 	Ref               string    `json:"external_reference"`
 	BorrowerHash      string    `json:"borrower_hash"`
+	InitiatorHash     string    `json:"initiator_hash,omitempty"`
 	ClientID          int64     `json:"client_id"`
 	LoanID            int64     `json:"loan_id"`
 	Payer             string    `json:"payer"`
@@ -176,7 +177,7 @@ func (s *Store) Reserve(want Entry) (Entry, bool, error) {
 		return Entry{}, false, errors.New("Nyali journal unavailable")
 	}
 	if old, ok := s.entries[want.Ref]; ok {
-		if old.BorrowerHash != want.BorrowerHash || old.LoanID != want.LoanID || old.Payer != want.Payer || old.Amount != want.Amount || old.ClientID != want.ClientID {
+		if old.BorrowerHash != want.BorrowerHash || old.LoanID != want.LoanID || old.Payer != want.Payer || old.Amount != want.Amount || old.ClientID != want.ClientID || old.InitiatorHash != want.InitiatorHash {
 			return Entry{}, false, errors.New("Nyali request conflict")
 		}
 		return old, false, nil

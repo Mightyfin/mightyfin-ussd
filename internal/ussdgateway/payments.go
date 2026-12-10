@@ -107,6 +107,10 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 		return "END Invalid loan selection. Please dial again."
 	}
 	loan := session.payLoans[selected-1].ID
+	borrower := phone
+	if parts[0] == "3" && session.hobbyBorrowerPhone != "" {
+		borrower = session.hobbyBorrowerPhone
+	}
 	if parts[0] == "4" {
 		if len(parts) != 2 {
 			return "END Invalid selection. Please dial again."
@@ -132,7 +136,14 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 		if payer == "" {
 			payer = phone
 		}
-		return "CON Loan ..." + maskedLoan(loan) + "\nPay ZMW " + amount + "\nFrom +" + payer + "\n1 Confirm\n0 Cancel"
+		borrowerLine, confirmation := "", "\n1 Confirm"
+		if session.hobbyBorrowerPhone != "" {
+			borrowerLine = "\nBorrower +" + borrower
+			// Paying-number confirmation uses 1. Final financial consent uses 2,
+			// so a retransmitted 1 cannot initiate a collection.
+			confirmation = "\n2 Confirm payment"
+		}
+		return "CON Loan ..." + maskedLoan(loan) + borrowerLine + "\nPay ZMW " + amount + "\nFrom +" + payer + confirmation + "\n0 Cancel"
 	}
 	if len(parts) != 4 || parts[3] != "1" {
 		return "END Payment not confirmed. No request was submitted."
@@ -141,9 +152,17 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 	if payer == "" {
 		payer = phone
 	}
-	sum := sha256.Sum256([]byte("ussd-payment-v1\x00" + id + "\x00" + phone + "\x00" + strconv.FormatInt(loan, 10) + "\x00" + amount + "\x00" + payer))
+	keyMaterial := "ussd-payment-v1\x00" + id + "\x00" + phone + "\x00" + strconv.FormatInt(loan, 10) + "\x00" + amount + "\x00" + payer
+	if session.hobbyBorrowerPhone != "" {
+		keyMaterial = "ussd-payment-v2\x00" + id + "\x00" + phone + "\x00" + borrower + "\x00" + strconv.FormatInt(loan, 10) + "\x00" + amount + "\x00" + payer
+	}
+	sum := sha256.Sum256([]byte(keyMaterial))
 	var status string
 	if p, ok := s.Payments.(interface {
+		CollectFor(context.Context, string, string, string, int64, string, string) (string, error)
+	}); ok && session.hobbyBorrowerPhone != "" {
+		status, err = p.CollectFor(ctx, phone, borrower, payer, loan, amount, hex.EncodeToString(sum[:]))
+	} else if p, ok := s.Payments.(interface {
 		CollectFrom(context.Context, string, string, int64, string, string) (string, error)
 	}); ok {
 		status, err = p.CollectFrom(ctx, phone, payer, loan, amount, hex.EncodeToString(sum[:]))
@@ -158,7 +177,7 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 		return "END Payment request is processing. Check payment status before retrying."
 	}
 	if refs, ok := s.Payments.(interface{ Reference(string, int64) string }); ok {
-		if ref := refs.Reference(phone, loan); ref != "" && (status == "pending" || status == "processing" || status == "existing_pending") {
+		if ref := refs.Reference(borrower, loan); ref != "" && (status == "pending" || status == "processing" || status == "existing_pending") {
 			if status == "pending" {
 				return "END Please wait for the payment prompt.\nRef " + ref
 			}

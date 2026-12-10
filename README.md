@@ -13,7 +13,9 @@ available separately and is not used to post Nyali repayments.
 Dial *488*29#. Prospects can record a USSD-sourced lead without an account, PIN or
 OTP, save partial details and continue later with the same reference. Loan officers
 complete qualification and convert the lead through the existing LMS workflow.
-Borrowers see repayment first. Navigation is `*` Previous and `#` Main. See
+Borrowers see repayment first. Repayment separates the borrower number from the
+paying wallet, supporting payments on behalf of another borrower. Final review
+requires 2 Confirm payment before a provider prompt is requested. Navigation is `*` Previous and `#` Main. See
 [lead-capture details](deploy/USSD-LEADS.txt) and the [gateway contract](deploy/gateway/CONTRACT.txt).
 
 The separate local simulator documented below is not the public callback.

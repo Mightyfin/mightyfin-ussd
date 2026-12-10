@@ -46,14 +46,23 @@ channel's source and qualified staff data are preserved. Lead capture creates no
 user, PIN, OTP, wallet, credit approval or automatic conversion. See USSD-LEADS.txt.
 Normal LMS registration/authentication/application completion rules are unchanged.
 
-Repay: confirm caller's registered name (if available) and phone; 1 Confirm or
-2 Enter phone number. An entered payment number is normalized and confirmed before
-continuing. It selects the funding wallet. The borrower remains the trusted caller;
-entering a number cannot reveal that number owner's private loan records.
-The public flow does not implement arbitrary borrower-account lookup by typed phone.
+Repay (Nyali): first confirm the borrower number, defaulting to the network caller.
+1 Confirm or 2 Enter borrower number. An entered borrower number selects only a
+restricted repayment lookup; it grants no account, documents, offers or application
+access. Match exactly one Nyali customer with that normalized mobile. The caller's
+welcome name is never replaced with an entered borrower's name.
 
-After confirming the funding number, read the caller's Nyali loans. Match exactly
-one customer whose returned mobile matches the trusted caller; ambiguous, mismatched
+Select loan -> enter amount -> confirm payment number (defaulting to caller) or
+enter a different mobile-money number -> review borrower, loan, amount and payer ->
+2 Confirm payment. This supports own loans/another person's loans, funded by the
+caller or another authorized wallet. The final choice 2 differs from payer choice 1
+so a repeated payer-confirmation callback cannot initiate money movement. Only the
+selected payer receives the provider PIN prompt. The application never collects it.
+* Previous navigates these separate steps. # Main clears the payment journey;
+a new repayment resets borrower, payer, loan selection and amount.
+
+After confirming the borrower number, read that borrower's Nyali loans. Match exactly
+one customer whose returned mobile matches the selected borrower; ambiguous, mismatched
 or missing identities route to assistance. Include disbursed loans with a positive
 outstanding balance. Show arrears as Due, otherwise the next instalment as Next,
 or the outstanding balance. Pending/approved/reviewed and settled loans are excluded.
@@ -65,14 +74,14 @@ needed. Up to 30 payable loans/history entries are supported; unusually large
 accounts require assistance. Status history includes this gateway's journaled
 collections, even after the selected loan closes.
 
-Select loan -> amount (maximum balance shown) -> confirm selected loan, amount
-and funding number. Invalid/excessive amounts repeat the amount step for correction.
+The member maximum balance is shown at amount entry. Invalid/excessive amounts
+repeat the amount step for correction.
 Fresh ownership and balance checks precede initiation. The gateway persists an
 encrypted intent and stable external_reference before POST /loans/{id}/collect.
 The selected loan is explicit, not reassigned using the allocation endpoint.
 Nyali initiates mobile money and posts the repayment in its own LMS. This gateway
-never also posts the same repayment into the local Admin LMS ledger. Payer number
-selects the funding wallet; it cannot select a different borrower's loan account.
+never also posts the same repayment into the local Admin LMS ledger. Borrower and payer numbers remain separate: the borrower identifies the selected
+loan, while the payer identifies only the funding wallet.
 After acceptance:
   Please wait for the payment prompt.
   Ref USSD-...
@@ -89,8 +98,7 @@ records persist. Initial/terminal duplicates replay. Active repeated digits can
 represent a real next answer (1 then 1); without a gateway sequence ID, all network
 retries cannot be distinguished from new answers. Financial confirmation differs
 from a repeated one-digit amount; stable financial keys and unresolved-collection guards
-prevent duplicate prompts/postings. Keys include borrower, loan, amount and funding
-phone. A timeout after initiation is processing, not proof of failure. Do not clear
+prevent duplicate prompts/postings. Keys include initiator, borrower, loan, amount and funding phone. A timeout after initiation is processing, not proof of failure. Do not clear
 pending records or create another attempt to work around uncertainty.
 
 Private local LMS endpoints, loopback 28094 (payment routes are retained for the
@@ -100,8 +108,10 @@ local-lms backend; the active Nyali backend uses only lead routes and greeting f
   phone is the borrower; optional payer_phone is funding-only for collect.
 Never send these credentials to handsets. Do not log query strings, numbers, input
 contents, provider PINs or service keys. Cloudflare/operator query retention must be
-considered because GET carries contact/name inputs. The normalized funding phone is
-kept in the short-lived session for confirmation and initiation, not in gateway logs.
+considered because GET carries contact/name inputs. Borrower and funding phones are kept in the short-lived session for confirmation,
+not in gateway logs. The encrypted financial journal retains the required payment
+evidence and a hash of the initiating caller. Payment status exposes that caller's
+initiated receipts without granting access to the other borrower's account history.
 
 Callback deadline four seconds including session-lock wait. Caddy upstream timeout
 six seconds. Errors use 400/401/404/409/413/414/415/503 as appropriate. Non-200 is not a

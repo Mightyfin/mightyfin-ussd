@@ -25,6 +25,9 @@ func paymentContactScreen(c *session, caller string) string {
 	return "CON " + name + "\nPayment number +" + c.hobbyPayerPhone + "\n1 Confirm\n2 Enter phone number\n* Previous\n# Main"
 }
 func (s *Server) paymentContact(ctx context.Context, c *session, caller, input string) string {
+	if c.hobbyBorrowerPhone != "" {
+		return s.repaymentPayer(ctx, c, caller, input)
+	}
 	if input == "#" || input == "0" || (input == "*" && c.last == "payment-contact") {
 		c.last = "home"
 		return hobbyHome(c)
@@ -87,7 +90,11 @@ func repaymentLoanList(c *session) string {
 }
 func (s *Server) hobbitonLoanScreen(ctx context.Context, c *session, caller string) string {
 	if !strings.Contains(c.hobbyPaymentPath, "*") {
-		loans, err := s.Payments.Loans(ctx, caller, c.hobbyPaymentPath == "4")
+		borrower := caller
+		if c.hobbyPaymentPath == "3" && c.hobbyBorrowerPhone != "" {
+			borrower = c.hobbyBorrowerPhone
+		}
+		loans, err := s.Payments.Loans(ctx, borrower, c.hobbyPaymentPath == "4")
 		if err != nil {
 			if safe, ok := err.(interface{ CustomerText() string }); ok {
 				return "END " + safe.CustomerText()
@@ -122,4 +129,98 @@ func paymentDisplayAmount(value string) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprintf("%d.%02d", n/100, n%100), true
+}
+
+func supportsBorrowerRepayment(p Payments) bool {
+	provider, ok := p.(interface{ SupportsBorrowerRepayment() bool })
+	return ok && provider.SupportsBorrowerRepayment()
+}
+func repaymentBorrowerScreen(c *session) string {
+	return "CON Whose loan are you paying?\nBorrower number +" + c.hobbyBorrowerPhone + "\n1 Confirm\n2 Enter borrower number\n* Previous\n# Main"
+}
+func (s *Server) repaymentBorrower(ctx context.Context, c *session, caller, input string) string {
+	if input == "#" || input == "0" || (input == "*" && c.last == "payment-borrower") {
+		c.last = "home"
+		c.hobbyBorrowerPhone = ""
+		c.hobbyPaymentPath = ""
+		c.payLoans = nil
+		return hobbyHome(c)
+	}
+	if c.last == "payment-borrower-number" {
+		if input == "*" {
+			c.last = "payment-borrower"
+			return repaymentBorrowerScreen(c)
+		}
+		number := normalizePaymentPhone(input)
+		if number == "" {
+			return "CON Enter a valid borrower phone number.\n* Previous\n# Main"
+		}
+		c.hobbyBorrowerPhone = number
+		c.hobbyPayerPhone = caller
+		c.payLoans = nil
+		c.hobbyPaymentPath = "3"
+		c.payPage = 0
+		c.last = "payment-borrower"
+		return repaymentBorrowerScreen(c)
+	}
+	if input == "2" {
+		c.last = "payment-borrower-number"
+		return "CON Enter the borrower phone number linked to the loan.\n* Previous\n# Main"
+	}
+	if input != "1" {
+		return repaymentBorrowerScreen(c)
+	}
+	c.last = "payment"
+	c.hobbyPaymentPath = "3"
+	c.payLoans = nil
+	c.payPage = 0
+	return s.hobbitonLoanScreen(ctx, c, caller)
+}
+func (s *Server) repaymentPayer(ctx context.Context, c *session, caller, input string) string {
+	if input == "#" {
+		c.last = "home"
+		c.hobbyBorrowerPhone = ""
+		c.hobbyPaymentPath = ""
+		c.payLoans = nil
+		return hobbyHome(c)
+	}
+	if input == "0" {
+		return "END Payment cancelled. No new request was submitted."
+	}
+	if c.last == "payment-contact-number" {
+		if input == "*" {
+			c.last = "payment-contact"
+			return paymentContactScreen(c, caller)
+		}
+		number := normalizePaymentPhone(input)
+		if number == "" {
+			return "CON Enter a valid mobile-money number.\n* Previous\n# Main"
+		}
+		c.hobbyPayerPhone = number
+		c.last = "payment-contact"
+		return paymentContactScreen(c, caller)
+	}
+	if input == "*" {
+		parts := strings.Split(c.hobbyPaymentPath, "*")
+		if len(parts) != 3 {
+			return "END Payment session is unavailable. Please dial again."
+		}
+		c.hobbyPaymentPath = strings.Join(parts[:2], "*")
+		c.last = "payment"
+		return s.hobbitonLoanScreen(ctx, c, caller)
+	}
+	if input == "2" {
+		c.last = "payment-contact-number"
+		return "CON Enter the mobile-money number to collect payment from.\n* Previous\n# Main"
+	}
+	if input != "1" {
+		return paymentContactScreen(c, caller)
+	}
+	c.last = "payment"
+	response := s.hobbitonLoanScreen(ctx, c, caller)
+	parts := strings.Split(c.hobbyPaymentPath, "*")
+	if len(parts) == 3 && parts[2] == "1" {
+		response = strings.Replace(response, "1 Confirm", "2 Confirm", 1)
+	}
+	return response
 }

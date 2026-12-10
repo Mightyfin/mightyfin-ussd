@@ -130,7 +130,22 @@ type NyaliLookupError struct{ message string }
 func (e *NyaliLookupError) Error() string        { return e.message }
 func (e *NyaliLookupError) CustomerText() string { return e.message }
 func (p *NyaliPayments) Loans(ctx context.Context, phone string, history bool) ([]PayLoan, error) {
+	initiated := []PayLoan{}
+	if history {
+		seen := map[int64]bool{}
+		for _, r := range p.Store.Snapshot() {
+			if r.InitiatorHash == nyali.Caller(phone) && !seen[r.LoanID] {
+				seen[r.LoanID] = true
+				initiated = append(initiated, PayLoan{ID: r.LoanID})
+			}
+		}
+	}
 	c, e := p.customer(ctx, phone, false)
+	// The caller can read their own initiated receipts without having a Nyali
+	// borrower account. Do not lose other borrower-owned receipts when available.
+	if history && e != nil && len(initiated) > 0 {
+		return initiated, nil
+	}
 	if errors.Is(e, errNyaliNoMatch) {
 		if history {
 			for _, r := range p.Store.Snapshot() {
@@ -144,9 +159,12 @@ func (p *NyaliPayments) Loans(ctx context.Context, phone string, history bool) (
 	if e != nil {
 		return nil, e
 	}
-	result := []PayLoan{}
+	result := initiated
 	if history {
 		seen := map[int64]bool{}
+		for _, loan := range initiated {
+			seen[loan.ID] = true
+		}
 		for _, r := range p.Store.Snapshot() {
 			if r.BorrowerHash == nyali.Caller(phone) && r.ClientID == c.ID && !seen[r.LoanID] {
 				seen[r.LoanID] = true
@@ -214,6 +232,19 @@ func (p *NyaliPayments) Collect(ctx context.Context, phone string, id int64, amo
 	return p.CollectFrom(ctx, phone, phone, id, amount, key)
 }
 func (p *NyaliPayments) CollectFrom(ctx context.Context, phone, payer string, id int64, amount, key string) (string, error) {
+	return p.CollectFor(ctx, phone, phone, payer, id, amount, key)
+}
+
+func (p *NyaliPayments) SupportsBorrowerRepayment() bool { return true }
+
+// CollectFor is a restricted repayment command: initiator is the trusted gateway
+// caller, phone identifies the borrower, and payer receives provider authorization.
+// This grants no account login, application, document or offer access.
+func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer string, id int64, amount, key string) (string, error) {
+	initiator, e := nyali.Phone(initiator)
+	if e != nil {
+		return "unavailable", nil
+	}
 	canonical, e := nyali.Phone(phone)
 	if e != nil {
 		return "unavailable", nil
@@ -226,7 +257,7 @@ func (p *NyaliPayments) CollectFrom(ctx context.Context, phone, payer string, id
 	if e != nil || len(key) != 64 {
 		return "unavailable", nil
 	}
-	// Verify the trusted caller and current ownership/balance before any charge.
+	// Reverify the selected borrower and current loan ownership/balance before any charge.
 	c, e := p.customer(ctx, canonical, true)
 	if e != nil {
 		return "unavailable", nil
@@ -234,7 +265,7 @@ func (p *NyaliPayments) CollectFrom(ctx context.Context, phone, payer string, id
 	// A retry belongs to its original operation even after repayment closes the
 	// loan. Revalidate the customer, then compare all immutable intent fields.
 	if old, ok := p.Store.Lookup("USSD-" + key); ok {
-		if old.BorrowerHash != nyali.Caller(canonical) || old.ClientID != c.ID || old.LoanID != id || old.Payer != payer || old.Amount != a {
+		if old.BorrowerHash != nyali.Caller(canonical) || old.ClientID != c.ID || (old.InitiatorHash != "" && old.InitiatorHash != nyali.Caller(initiator)) || old.LoanID != id || old.Payer != payer || old.Amount != a {
 			return "unavailable", nil
 		}
 		return nyaliStatus(old), nil
@@ -261,12 +292,12 @@ func (p *NyaliPayments) CollectFrom(ctx context.Context, phone, payer string, id
 	if !found {
 		return "balance_changed", nil
 	}
-	r, fresh, e := p.Store.Reserve(nyali.Entry{Ref: "USSD-" + key, BorrowerHash: nyali.Caller(canonical), ClientID: c.ID, LoanID: id, Payer: payer, Amount: a})
+	r, fresh, e := p.Store.Reserve(nyali.Entry{Ref: "USSD-" + key, BorrowerHash: nyali.Caller(canonical), InitiatorHash: nyali.Caller(initiator), ClientID: c.ID, LoanID: id, Payer: payer, Amount: a})
 	if e != nil {
 		return "unavailable", nil
 	}
 	if !fresh {
-		if r.BorrowerHash != nyali.Caller(canonical) {
+		if r.BorrowerHash != nyali.Caller(canonical) || (r.InitiatorHash != "" && r.InitiatorHash != nyali.Caller(initiator)) {
 			return "existing_pending", nil
 		}
 		return nyaliStatus(r), nil
@@ -376,6 +407,19 @@ func (p *NyaliPayments) reconcile(ctx context.Context, day string) error {
 	return nil
 }
 func (p *NyaliPayments) Status(ctx context.Context, phone string, id int64) (string, error) {
+	entries := p.Store.Snapshot()
+	for i := len(entries) - 1; i >= 0; i-- {
+		r := entries[i]
+		if r.LoanID == id && r.InitiatorHash == nyali.Caller(phone) {
+			if r.Open() {
+				if err := p.reconcile(ctx, r.Created.In(nyaliZone).Format("2006-01-02")); err != nil {
+					return "processing", nil
+				}
+				r, _ = p.Store.Lookup(r.Ref)
+			}
+			return nyaliStatus(r), nil
+		}
+	}
 	c, e := p.customer(ctx, phone, false)
 	if e != nil {
 		return "", e

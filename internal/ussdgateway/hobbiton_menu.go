@@ -104,6 +104,9 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 	if strings.HasPrefix(current.last, "lead-") || current.last == "assistance-consent" {
 		return s.leadMenu(ctx, current, phone, input)
 	}
+	if strings.HasPrefix(current.last, "payment-borrower") {
+		return s.repaymentBorrower(ctx, current, phone, input)
+	}
 	if strings.HasPrefix(current.last, "payment-contact") {
 		return s.paymentContact(ctx, current, phone, input)
 	}
@@ -159,10 +162,17 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 			current.hobbyPaymentPath = input
 			current.payPage = 0
 			if input == "3" {
+				if supportsBorrowerRepayment(s.Payments) {
+					current.hobbyBorrowerPhone, current.hobbyPayerPhone = phone, phone
+					current.payLoans = nil
+					current.last = "payment-borrower"
+					return repaymentBorrowerScreen(current)
+				}
 				current.last = "payment-contact"
 				current.hobbyPayerPhone = phone
 				return paymentContactScreen(current, phone)
 			}
+			current.hobbyBorrowerPhone, current.hobbyPayerPhone = "", ""
 			current.last = "payment"
 			return s.hobbitonLoanScreen(ctx, current, phone)
 		}
@@ -230,7 +240,15 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 		input = fmt.Sprint(start + int(input[0]-'0'))
 	}
 	if input == "*" {
+		if len(parts) == 3 && current.hobbyBorrowerPhone != "" {
+			current.last = "payment-contact"
+			return paymentContactScreen(current, phone)
+		}
 		if len(parts) == 1 {
+			if current.hobbyPaymentPath == "3" && current.hobbyBorrowerPhone != "" {
+				current.last = "payment-borrower"
+				return repaymentBorrowerScreen(current)
+			}
 			if current.hobbyPaymentPath == "3" && current.hobbyPayerPhone != "" {
 				current.last = "payment-contact"
 				return paymentContactScreen(current, phone)
@@ -259,11 +277,17 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 			if maximum, ok := leadCents(loan.Outstanding); ok && maximum > 0 && requested > maximum {
 				return paymentNavigation("CON Amount exceeds the loan balance.\n" + strings.TrimPrefix(repaymentAmountPrompt(loan), "CON "))
 			}
+			if current.hobbyBorrowerPhone != "" {
+				current.hobbyPaymentPath += "*" + amount
+				current.hobbyPayerPhone = phone
+				current.last = "payment-contact"
+				return paymentContactScreen(current, phone)
+			}
 		}
 		// A repeated one-digit amount must never be mistaken for payment consent.
 		if len(parts) == 3 && parts[0] == "3" {
 			confirm := "1"
-			if parts[2] == "1" {
+			if parts[2] == "1" || current.hobbyBorrowerPhone != "" {
 				confirm = "2"
 			}
 			if input != confirm {

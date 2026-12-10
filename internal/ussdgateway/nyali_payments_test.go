@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/Mightyfin/mightyfin-ussd/internal/nyali"
 	"path/filepath"
 	"strings"
@@ -70,11 +71,12 @@ func TestNyaliHandsetCollectionAndPostedState(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for _, step := range []struct{ answer, kind, want, flow string }{
-		{"29", "1", "Welcome George", "FC"}, {"1", "2", "Payment number +260970000001", "FC"},
-		{"2", "2", "Enter the mobile-money number", "FC"}, {"0970000002", "2", "Payment number +260970000002", "FC"},
+		{"29", "1", "Welcome George", "FC"}, {"1", "2", "Borrower number +260970000001", "FC"},
 		{"1", "2", "Next K250.00", "FC"}, {"1", "2", "Enter payment amount", "FC"},
-		{"25", "2", "From +260970000002", "FC"}, {"1", "2", "Please wait for the payment prompt.", "FB"},
-		{"1", "2", "Please wait for the payment prompt.", "FB"},
+		{"25", "2", "Payment number +260970000001", "FC"},
+		{"2", "2", "Enter the mobile-money number", "FC"}, {"0970000002", "2", "Payment number +260970000002", "FC"},
+		{"1", "2", "From +260970000002", "FC"}, {"2", "2", "Please wait for the payment prompt.", "FB"},
+		{"2", "2", "Please wait for the payment prompt.", "FB"},
 	} {
 		w := hobby(s, "nyali-flow", "0970000001", step.answer, step.kind)
 		if w.Code != 200 || w.Header().Get("FreeFlow") != step.flow || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 || strings.Contains(strings.ToLower(w.Body.String()), "nyali") || strings.Contains(strings.ToLower(w.Body.String()), "lipila") {
@@ -247,9 +249,9 @@ func TestNyaliAmountCorrectionAndCancel(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for _, step := range []struct{ answer, kind, want string }{
-		{"29", "1", "Welcome George"}, {"1", "2", "Payment number"}, {"1", "2", "Select loan"}, {"1", "2", "Maximum K1000.00"},
+		{"29", "1", "Welcome George"}, {"1", "2", "Borrower number"}, {"1", "2", "Select loan"}, {"1", "2", "Maximum K1000.00"},
 		{"bad", "2", "positive amount"}, {"-1", "2", "positive amount"}, {"0.001", "2", "positive amount"}, {"1000.01", "2", "exceeds the loan balance"},
-		{"20", "2", "Pay ZMW 20.00"}, {"*", "2", "Maximum K1000.00"}, {"25", "2", "Pay ZMW 25.00"}, {"0", "2", "No new request was submitted"},
+		{"20", "2", "Payment number"}, {"*", "2", "Maximum K1000.00"}, {"25", "2", "Payment number"}, {"1", "2", "Pay ZMW 25.00"}, {"0", "2", "No new request was submitted"},
 	} {
 		w := hobby(s, "nyali-correct-amount", "0970000001", step.answer, step.kind)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 {
@@ -322,5 +324,132 @@ func TestNyaliMemberRemainingInstalment(t *testing.T) {
 		if err != nil || len(loans) != 1 || loans[0].Outstanding != "3174.46" || loans[0].Due != tc.want {
 			t.Fatal(tc, loans, err)
 		}
+	}
+}
+
+func TestBorrowerAndPayerSeparateAcrossHandsetFlow(t *testing.T) {
+	for _, thirdParty := range []bool{false, true} {
+		for _, alternatePayer := range []bool{false, true} {
+			t.Run(fmt.Sprintf("thirdparty=%t/alternatepayer=%t", thirdParty, alternatePayer), func(t *testing.T) {
+				p, api, _, _ := newNyaliFixture(t)
+				caller := "260970000001"
+				if thirdParty {
+					caller = "260970000003"
+				}
+				payer := caller
+				if alternatePayer {
+					payer = "260970000002"
+				}
+				// The test caller has no loan when paying for another borrower.
+				s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
+				sid := fmt.Sprintf("split-%t-%t", thirdParty, alternatePayer)
+				step := func(answer, kind, want, flow string) {
+					t.Helper()
+					w := hobby(s, sid, caller, answer, kind)
+					if w.Code != 200 || w.Header().Get("FreeFlow") != flow || !strings.Contains(w.Body.String(), want) || phoneUnits(w.Body.String()) > 160 {
+						t.Fatal(answer, w.Code, w.Body.String())
+					}
+				}
+				step("29", "1", "Welcome", "FC")
+				menu := "1"
+				if thirdParty {
+					menu = "2"
+				}
+				step(menu, "2", "Borrower number +"+caller, "FC")
+				if thirdParty {
+					step("2", "2", "Enter the borrower", "FC")
+					step("bad", "2", "valid borrower", "FC")
+					step("0970000001", "2", "Borrower number +260970000001", "FC")
+				}
+				step("1", "2", "Select loan", "FC")
+				step("1", "2", "Enter payment amount", "FC")
+				step("20", "2", "Payment number +"+caller, "FC")
+				if alternatePayer {
+					step("2", "2", "Enter the mobile-money number", "FC")
+					step("123", "2", "valid mobile-money number", "FC")
+					step("0970000002", "2", "Payment number +260970000002", "FC")
+				}
+				step("1", "2", "Borrower +260970000001", "FC")
+				if api.calls != 0 || len(p.Store.Snapshot()) != 0 {
+					t.Fatal("charge before final confirmation")
+				}
+				step("2", "2", "Please wait for the payment prompt.", "FB")
+				step("2", "2", "Please wait for the payment prompt.", "FB")
+				if api.calls != 1 || api.lastPayer != payer {
+					t.Fatal("wrong payer/duplicate", api.calls, api.lastPayer)
+				}
+				entry := p.Store.Snapshot()[0]
+				if entry.BorrowerHash != nyali.Caller("260970000001") || entry.InitiatorHash != nyali.Caller(caller) || entry.Payer != payer {
+					t.Fatal("borrower/initiator/payer mixed", entry)
+				}
+				api.empty = true // Caller can still check their own payment receipt without a borrower account.
+				history, err := p.Loans(context.Background(), caller, true)
+				if err != nil || len(history) != 1 || history[0].ID != 42 {
+					t.Fatal(history, err)
+				}
+				status, err := p.Status(context.Background(), caller, 42)
+				if err != nil || status != "pending" {
+					t.Fatal(status, err)
+				}
+				if _, err = p.Status(context.Background(), "260970000099", 42); err == nil {
+					t.Fatal("unrelated caller read receipt")
+				}
+			})
+		}
+	}
+}
+
+func TestBorrowerPayerNavigationClearsStaleChoices(t *testing.T) {
+	p, api, _, _ := newNyaliFixture(t)
+	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
+	for _, tc := range []struct{ input, kind, want string }{
+		{"29", "1", "Welcome"}, {"1", "2", "Borrower number"}, {"2", "2", "Enter the borrower"}, {"*", "2", "Borrower number"},
+		{"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"}, {"20", "2", "Payment number"},
+		{"2", "2", "Enter the mobile-money number"}, {"0970000002", "2", "Payment number +260970000002"}, {"1", "2", "From +260970000002"},
+		{"*", "2", "Payment number"}, {"*", "2", "Enter payment amount"}, {"1", "2", "Payment number +260970000001"},
+		{"1", "2", "2 Confirm"}, {"1", "2", "No request was submitted"},
+	} {
+		w := hobby(s, "split-navigation", "0970000001", tc.input, tc.kind)
+		if !strings.Contains(w.Body.String(), tc.want) {
+			t.Fatal(tc, w.Body.String())
+		}
+	}
+	if api.calls != 0 {
+		t.Fatal("navigation/repeated digit charged")
+	}
+}
+
+func TestOnBehalfReceiptSurvivesRestartAndOtherCallerCannotDuplicate(t *testing.T) {
+	p, api, key, path := newNyaliFixture(t)
+	original := strings.Repeat("d", 64)
+	status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
+	if err != nil || status != "pending" {
+		t.Fatal(status, err)
+	}
+	// A second initiator cannot create another prompt for the same unresolved loan.
+	status, err = p.CollectFor(context.Background(), "260970000004", "260970000001", "260970000004", 42, "30", strings.Repeat("e", 64))
+	if err != nil || status != "existing_pending" || api.calls != 1 {
+		t.Fatal(status, err, api.calls)
+	}
+	p.Store.Close()
+	reopened, err := nyali.OpenStore(path, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	p.Store = reopened
+	api.empty = true
+	loans, err := p.Loans(context.Background(), "260970000003", true)
+	if err != nil || len(loans) != 1 || loans[0].ID != 42 {
+		t.Fatal("initiator receipt lost after restart", loans, err)
+	}
+	if _, err = p.Status(context.Background(), "260970000004", 42); err == nil {
+		t.Fatal("blocked initiator gained another caller's receipt")
+	}
+	if _, err = p.Status(context.Background(), "260970000002", 42); err == nil {
+		t.Fatal("payer wallet gained borrower access")
+	}
+	if api.calls != 1 {
+		t.Fatal("receipt lookup initiated another payment")
 	}
 }

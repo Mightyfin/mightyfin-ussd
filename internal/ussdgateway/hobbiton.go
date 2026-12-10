@@ -192,6 +192,7 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	current.payLoans = next.payLoans
 	current.payPage = next.payPage
 	current.hobbyPayerPhone = next.hobbyPayerPhone
+	current.hobbyBorrowerPhone = next.hobbyBorrowerPhone
 	// Correlate handset stages without recording the caller, entered number,
 	// session identifier, free-text input, balance or authentication secrets.
 	log.Printf("Hobbiton journey: stage=%s outcome=%s", next.last, hobbitonOutcome(response))
@@ -223,6 +224,10 @@ func hobbitonOutput(w http.ResponseWriter, status int, text string) {
 
 func hobbitonOutcome(text string) string {
 	switch {
+	case strings.Contains(text, "Borrower number +"):
+		return "borrower_confirmation"
+	case strings.Contains(text, "Enter the borrower"):
+		return "borrower_number_entry"
 	case strings.Contains(text, "No loan account matches"):
 		return "borrower_not_found"
 	case strings.Contains(text, "You have no pending loan"):

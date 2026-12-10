@@ -28,26 +28,27 @@ type Reader interface {
 }
 
 type session struct {
-	gate             chan struct{}
-	binding          [32]byte
-	expires          time.Time
-	last             string
-	ended            bool
-	responses        map[string]string
-	payLoans         []PayLoan
-	payPage          int
-	hobbyPayerPhone  string
-	hobbyNames       []string
-	hobbyPage        int
-	hobbyWelcome     string
-	hobbyPaymentPath string
-	hobbySessionID   string
-	hobbyHasPayments bool
-	leadEnabled      bool
-	leadRecord       LeadRecord
-	leadProducts     []LeadProduct
-	leadPage         int
-	leadProductName  string
+	gate               chan struct{}
+	binding            [32]byte
+	expires            time.Time
+	last               string
+	ended              bool
+	responses          map[string]string
+	payLoans           []PayLoan
+	payPage            int
+	hobbyPayerPhone    string
+	hobbyBorrowerPhone string
+	hobbyNames         []string
+	hobbyPage          int
+	hobbyWelcome       string
+	hobbyPaymentPath   string
+	hobbySessionID     string
+	hobbyHasPayments   bool
+	leadEnabled        bool
+	leadRecord         LeadRecord
+	leadProducts       []LeadProduct
+	leadPage           int
+	leadProductName    string
 }
 
 type Server struct {

@@ -9,10 +9,14 @@ Hobbiton inbound gateway IPv4 remains 41.175.8.68 (different direction).
 Sources of truth
 - Progressive leads/products/assistance: existing local Admin LMS.
 - Loan ownership, balances, mobile-money collection and repayment posting: Nyali.
-- No customer PIN/OTP for lead capture. Borrower lookup is bound to the trusted
-  gateway caller and exactly one returned customer with the same normalized mobile.
-- Confirm caller wallet or enter a different payer wallet. That changes only the
-  source of the provider prompt; it does not unlock the entered number's loans.
+- No customer PIN/OTP for lead capture. The trusted network caller remains the
+  initiating actor. Repayment first confirms a borrower number (caller by default,
+  or entered), matched to exactly one Nyali customer with that normalized mobile.
+- Borrower lookup is restricted to loan repayment. It grants no account login,
+  application, document or offer access. Welcome names still refer only to caller.
+- Select loan and amount, then confirm caller wallet or enter another payer wallet.
+  The funding wallet never changes the selected borrower. Review borrower, loan,
+  amount and payer; 2 Confirm payment initiates once. The provider requests the PIN.
 - Only disbursed loans with positive outstanding balances can be paid. Amounts are
   exact decimal ZMW, not floating-point. A fresh ownership/balance check precedes
   initiation. Reject an amount above the latest outstanding balance. The handset shows its
@@ -46,7 +50,7 @@ the journal is healthy and not temporarily paused. This is configuration/process
 readiness, not proof of provider funding, network prompt or successful debit.
 
 Before any provider call, persist a stable USSD-<64 hex> external_reference plus
-loan, amount, caller hash and payer. Duplicate commands return the same operation.
+loan, amount, borrower hash, initiating caller hash and payer. Duplicate commands return the same operation.
 Any unresolved operation blocks a fresh collection for that loan. Unknown outcomes
 stay reserved after timeout/restart; no background collection POST is performed.
 A definitively rejected request may be tried again through a new customer session.
@@ -62,8 +66,10 @@ late pending/failure cannot regress it. Successful/unposted remains pending post
 An aged unresolved attempt (>3 minutes) produces an operational follow-up log;
 this is not an automatically assigned case/SLA. Use restricted journalctl output:
   journalctl --user -u mightyfin-ussd-gateway.service --since today
-Customer Payment status reads the same durable operation; closed loans with a
-journaled collection remain accessible after current customer ownership is checked.
+Customer Payment status includes the initiating caller's own repayment receipts,
+including payments on behalf of another borrower and closed loans. It does not
+expose another borrower's full transaction history. Old journal records without an
+initiator hash retain their existing current-borrower ownership checks.
 
 Client rate budget: at most one request starts per 1050 ms (below 60/minute), shared
 across lookup, collect and reconciliation. Initial greeting/payable lookup share
@@ -90,8 +96,8 @@ Pending partner dependencies and product limitations
 - The gateway journal records USSD-originated attempts; this is not a consolidated
   local Admin LMS collections dashboard. Nyali exposes token collections via
   /payments and remains responsible for provider reconciliation and posting.
-- No bank collection, USSD payouts, account linking by NRC, automatic credit approval,
-  or borrower lookup using an arbitrary typed phone is added by this change.
+- No bank collection, USSD payouts, account linking by NRC or automatic credit
+  approval is added. Entered borrower phones support restricted repayments only.
 
 Verification
 Go tests cover API shapes, exact decimals, authorization, redirect refusal, rate
@@ -113,9 +119,9 @@ plus callback/FreeFlow/header/health checks. They create no leads and no debit.
   menu or PIN-free progressive enquiry. Repayment reads still require Nyali.
 - Rechecked actual borrower flow through final confirmation and cancellation,
   both via local edge and public callback. No payment initiated during this review.
-- Entering another payment number changes only the funding wallet. Borrower
-  identity remains the network caller. The screen says mobile-money number to
-  collect from; this is not account linking or arbitrary borrower lookup.
+- Superseded by the restricted on-behalf repayment flow below: the old single
+  phone screen changed only the funding wallet, which did not match the business
+  requirement to identify another borrower first.
 
 Nyali member repayment fields (10 December 2026)
 Use next_installment.remaining_due when present, falling back to total_due only
@@ -124,3 +130,21 @@ original scheduled amount. Arrears still take display priority when valid. Value
 above the member outstanding balance are not displayed as payable instalments.
 Group aggregate fields are deliberately ignored: the member loan_id, outstanding
 and remaining_due control the selected repayment. No group-wide charge is inferred.
+
+Restricted on-behalf repayment correction (10 December 2026)
+Flow: caller -> borrower confirmation/entry -> loan selection -> amount -> payer
+confirmation/entry -> full review -> 2 Confirm payment. The default borrower and
+payer both start as caller. Changing either phone never silently changes the other.
+A new enquiry remains attached to caller, not the borrower from a previous payment.
+The final selected loan is reverified against the selected borrower before POST;
+Nyali receives that loan ID plus the independent payer MSISDN. Durable keys include
+all three identities and the amount; unresolved operations block another charge
+for the loan even when initiated from a different caller. Original POST/local-LMS
+keys remain unchanged for compatibility. The old local-LMS mode retains its prior
+caller-only lookup until it separately supports this flow.
+
+Journal initiator_hash is optional for backward compatibility. It permits callers
+without a Nyali customer account to see their own initiated payment receipts. It
+is not an account credential and is never used to open the borrower's private
+profile/history. Merely changing the payer does not grant receipt-history access
+to the new wallet owner. No real collection is used for deployment verification.
