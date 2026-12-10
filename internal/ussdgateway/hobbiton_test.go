@@ -351,3 +351,18 @@ func TestHobbitonGreetingOnlyUsesRegisteredName(t *testing.T) {
 		}
 	}
 }
+
+func TestHobbitonSafeJourneyOutcomes(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"END No loan account matches your registered number. Please get assistance.", "borrower_not_found"},
+		{"END You have no pending loan to pay back.", "no_payable_loans"},
+		{"CON Welcome Fixture\nPayment number +260970000001\n1 Confirm", "funding_confirmation"},
+		{"CON Select loan\n1 ...42 Next K25.00", "loan_selection"},
+		{"END Payment options are unavailable. Please contact your loan officer.", "loan_lookup_unavailable"},
+	} {
+		got := hobbitonOutcome(tc.text)
+		if got != tc.want {
+			t.Fatal(got, tc.want)
+		}
+	}
+}

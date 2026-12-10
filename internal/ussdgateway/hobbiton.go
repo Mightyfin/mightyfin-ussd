@@ -192,6 +192,9 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	current.payLoans = next.payLoans
 	current.payPage = next.payPage
 	current.hobbyPayerPhone = next.hobbyPayerPhone
+	// Correlate handset stages without recording the caller, entered number,
+	// session identifier, free-text input, balance or authentication secrets.
+	log.Printf("Hobbiton journey: stage=%s outcome=%s", next.last, hobbitonOutcome(response))
 	current.ended = strings.HasPrefix(response, "END ")
 	current.responses = map[string]string{fingerprint: response}
 	hobbitonOutput(w, 200, response)
@@ -216,4 +219,37 @@ func hobbitonOutput(w http.ResponseWriter, status int, text string) {
 	log.Printf("Hobbiton response: status=%d screen=%s terminal=%t", status, screen, strings.HasPrefix(text, "END "))
 	text = strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")
 	output(w, status, text)
+}
+
+func hobbitonOutcome(text string) string {
+	switch {
+	case strings.Contains(text, "No loan account matches"):
+		return "borrower_not_found"
+	case strings.Contains(text, "You have no pending loan"):
+		return "no_payable_loans"
+	case strings.Contains(text, "Payment options are unavailable"):
+		return "loan_lookup_unavailable"
+	case strings.Contains(text, "Select loan"):
+		return "loan_selection"
+	case strings.Contains(text, "Payment number +"):
+		return "funding_confirmation"
+	case strings.Contains(text, "Enter the mobile-money number"):
+		return "funding_number_entry"
+	case strings.Contains(text, "Maximum K"):
+		return "payment_amount"
+	case strings.Contains(text, "Pay ZMW"):
+		return "payment_confirmation"
+	case strings.Contains(text, "Please wait for the payment prompt"):
+		return "provider_prompt_pending"
+	case strings.Contains(text, "Payment cancelled"):
+		return "cancelled_before_submission"
+	case strings.Contains(text, "Payment is being checked") || strings.Contains(text, "Payment request is processing"):
+		return "payment_unknown"
+	case strings.Contains(text, "Payment confirmed and recorded"):
+		return "payment_posted"
+	case strings.HasPrefix(text, "END "):
+		return "ended"
+	default:
+		return "continue"
+	}
 }
