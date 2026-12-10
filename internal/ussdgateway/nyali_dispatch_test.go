@@ -34,7 +34,7 @@ func TestPaymentDispatchWaitsForTerminalResponseAndHandover(t *testing.T) {
 			}
 			started := time.Now()
 			w := hobby(s, "deferred-payment", caller, "1", "2")
-			if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !w.Flushed || !strings.Contains(w.Body.String(), "Please wait a few seconds") || time.Since(started) > time.Second {
+			if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || w.Flushed || !strings.Contains(w.Body.String(), "Please wait a few seconds") || time.Since(started) > time.Second {
 				t.Fatal("terminal response failed", w.Code, w.Flushed, w.Body.String())
 			}
 			if api.calls != 0 {

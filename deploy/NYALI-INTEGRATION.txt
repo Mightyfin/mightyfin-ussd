@@ -206,14 +206,14 @@ It does not alter payment result evidence, dedupe keys, or resend old messages.
 USSD-to-wallet session handover (10 December 2026)
 Production Hobbiton confirmations now save an encrypted dispatch intent and return
 HTTP 200, FreeFlow FB and a short waiting message before calling
-Nyali collections. The response has an explicit Content-Length and is flushed.
-Only after that flush is the saved command released, with a configurable ten-second handover
+Nyali collections. The response has an explicit Content-Length and completes normally, like Exit.
+Only after writing that response is the saved command released, with a configurable ten-second handover
 gap. A separate worker performs the provider call outside the handset callback
 budget. This mitigates overlapping USSD/payment sessions; the network still needs
 to confirm handset closure behaviour in a real test.
 Dispatch is claimed durably before calling the provider. A claimed call is never
 automatically repeated after restart or timeout. Explicit retries reuse the same
-reference. Saved commands whose closing response was flushed survive restart, but expire after three
+reference. Saved commands whose closing response was written survive restart, but expire after three
 minutes rather than starting an unexpected late charge. Retry queue expiry leaves
 the original financial outcome unchanged. Reconciliation and receipt rules remain
 unchanged. Existing unresolved payments are not converted into queued commands.
@@ -222,12 +222,19 @@ dispatch and SMS logs include a shortened operation reference, never entered inp
 
 Handover delay configuration
 USSD_PAYMENT_HANDOVER_DELAY defaults to 10s; accepted range 5s through 30s.
-The delay begins after the complete closing response is flushed. This is a network
+The delay begins after the complete closing response body is written. This is a network
 settling interval, not an acknowledgement that the handset displayed the text.
 The callback itself remains short; no sleep is added to its HTTP response.
 Health reports payment_handover_delay_ms. Scheduling and dispatch timestamps are
 logged by shortened payment reference. A waiting_response intent has no confirmed
-response flush: on restart it must not start a collection. Fresh unsubmitted
+response write: on restart it must not start a collection. Fresh unsubmitted
 intents become NOT_SUBMITTED_RESPONSE_UNCONFIRMED; retry financial status is kept.
 Do not treat this mitigation as handset acceptance evidence; retest the real dial
 flow and correlate any remaining error with the gateway/network trace.
+
+Payment terminal response consistency
+The payment closing screen uses the same normal HTTP completion as the working
+Exit screen. It does not explicitly flush/stream the response. A body write error
+keeps the operation unsubmitted. The configured handover interval and durable
+reference protections remain. This change requires handset verification; matching
+HTTP headers alone cannot establish that the handset displayed the final screen.

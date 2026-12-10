@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -196,22 +197,21 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	log.Printf("Hobbiton journey: trace=%x stage=%s outcome=%s", trace[:6], next.last, hobbitonOutcome(response))
 	current.ended = strings.HasPrefix(response, "END ")
 	current.responses = map[string]string{fingerprint: response}
-	hobbitonOutput(w, 200, response)
-	if len(after.release) > 0 {
-		// Flush FB before permitting the provider to open its mobile-money session.
-		if err := http.NewResponseController(w).Flush(); err != nil {
-			log.Printf("Hobbiton payment close response unconfirmed; dispatch held for recovery")
-			return
-		}
-		for _, release := range after.release {
-			release()
-		}
+	if !hobbitonOutput(w, 200, response) {
+		log.Printf("Hobbiton payment close response write failed; dispatch held")
+		return
+	}
+	// Complete HTTP normally, exactly like Exit. Do not explicitly stream/flush
+	// only this terminal screen. Provider submission remains deferred by the
+	// configured handover interval and never runs inside the callback.
+	for _, release := range after.release {
+		release()
 	}
 }
 
 // Hobbiton renders the body verbatim. Keep control markers in internal session
 // state, and remove them only at this transport boundary (including retries/errors).
-func hobbitonOutput(w http.ResponseWriter, status int, text string) {
+func hobbitonOutput(w http.ResponseWriter, status int, text string) bool {
 	// Hobbiton controls the handset session through this header, not body prefixes.
 	flow := "FB"
 	if status == http.StatusOK && strings.HasPrefix(text, "CON ") {
@@ -228,7 +228,9 @@ func hobbitonOutput(w http.ResponseWriter, status int, text string) {
 	log.Printf("Hobbiton response: status=%d screen=%s terminal=%t flow=%s body_bytes=%d", status, screen, strings.HasPrefix(text, "END "), flow, len(strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")))
 	text = strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")
 	w.Header().Set("Content-Length", strconv.Itoa(len(text)))
-	output(w, status, text)
+	w.WriteHeader(status)
+	n, err := io.WriteString(w, text)
+	return err == nil && n == len(text)
 }
 
 func hobbitonOutcome(text string) string {

@@ -49,11 +49,11 @@ func TestPaymentClosingMessageOverHTTP(t *testing.T) {
 	}
 }
 
-type failedClosingFlush struct{ http.ResponseWriter }
+type failedClosingWrite struct{ http.ResponseWriter }
 
-func (failedClosingFlush) FlushError() error { return io.ErrClosedPipe }
+func (failedClosingWrite) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
 
-func TestFailedClosingFlushNeverReleasesPayment(t *testing.T) {
+func TestFailedClosingWriteNeverReleasesPayment(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	p.DeferCollections = true
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
@@ -71,7 +71,7 @@ func TestFailedClosingFlushNeverReleasesPayment(t *testing.T) {
 	req := httptest.NewRequest("GET", "/ussd?"+q.Encode(), nil)
 	req.Header.Set("Authorization", "Bearer "+testKey)
 	w := httptest.NewRecorder()
-	s.ServeHTTP(failedClosingFlush{w}, req)
+	s.ServeHTTP(failedClosingWrite{w}, req)
 	rows := p.Store.Snapshot()
 	if len(rows) != 1 || rows[0].DispatchState != "waiting_response" || api.calls != 0 {
 		t.Fatal("failed response released payment", rows, api.calls)

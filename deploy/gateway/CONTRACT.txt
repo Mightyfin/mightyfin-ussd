@@ -85,7 +85,7 @@ never also posts the same repayment into the local Admin LMS ledger. Borrower an
 loan, while the payer identifies only the funding wallet.
 After acceptance (production Nyali backend):
   Please wait a few seconds for the mobile-money prompt. Enter your PIN only on that prompt.
-USSD returns HTTP 200 with FB and Content-Length, flushes the response, then releases
+USSD returns HTTP 200 with FB and Content-Length, writes the response normally, then releases
 the saved command to a durable dispatcher with a configurable ten-second session handover gap.
 The dispatcher uses the saved external_reference; a claimed/uncertain call is not
 automatically repeated. Never-submitted queued commands expire after three minutes.
@@ -300,12 +300,19 @@ payment activation. See deploy/payments/README.txt for the remaining configurati
 
 Handover delay configuration
 USSD_PAYMENT_HANDOVER_DELAY defaults to 10s; accepted range 5s through 30s.
-The delay begins after the complete closing response is flushed. This is a network
+The delay begins after the complete closing response body is written. This is a network
 settling interval, not an acknowledgement that the handset displayed the text.
 The callback itself remains short; no sleep is added to its HTTP response.
 Health reports payment_handover_delay_ms. Scheduling and dispatch timestamps are
 logged by shortened payment reference. A waiting_response intent has no confirmed
-response flush: on restart it must not start a collection. Fresh unsubmitted
+response write: on restart it must not start a collection. Fresh unsubmitted
 intents become NOT_SUBMITTED_RESPONSE_UNCONFIRMED; retry financial status is kept.
 Do not treat this mitigation as handset acceptance evidence; retest the real dial
 flow and correlate any remaining error with the gateway/network trace.
+
+Payment terminal response consistency
+The payment closing screen uses the same normal HTTP completion as the working
+Exit screen. It does not explicitly flush/stream the response. A body write error
+keeps the operation unsubmitted. The configured handover interval and durable
+reference protections remain. This change requires handset verification; matching
+HTTP headers alone cannot establish that the handset displayed the final screen.

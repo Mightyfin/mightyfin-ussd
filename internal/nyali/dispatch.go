@@ -8,7 +8,7 @@ import (
 const DefaultHandoverDelay = 10 * time.Second
 
 // The network does not acknowledge handset closure in the supplied callback
-// protocol. Keep an explicit, configurable grace interval after response flush.
+// protocol. Keep an explicit, configurable grace interval after writing the closing response.
 func ParseHandoverDelay(value string) (time.Duration, error) {
 	if value == "" {
 		return DefaultHandoverDelay, nil
@@ -46,7 +46,7 @@ func (s *Store) QueueDispatch(ref string) (bool, error) {
 	return true, nil
 }
 
-// ReleaseDispatch is called only after the terminal HTTP response is flushed.
+// ReleaseDispatch is called only after the terminal HTTP response body is written.
 // A short handover gap gives the mobile network time to close the USSD session.
 func (s *Store) ReleaseDispatch(ref string, now time.Time, delay time.Duration) error {
 	if delay < 5*time.Second || delay > 30*time.Second {
@@ -69,7 +69,7 @@ func (s *Store) ReleaseDispatch(ref string, now time.Time, delay time.Duration) 
 	return s.save()
 }
 
-// RecoverDispatch retains flushed, never-submitted requests across a restart.
+// RecoverDispatch retains written-response, never-submitted requests across a restart.
 // An unconfirmed closing response never launches a collection after recovery.
 // Claimed operations might already have reached the provider: only reconciliation
 // or a later explicit same-reference retry may resolve/resubmit those operations.
