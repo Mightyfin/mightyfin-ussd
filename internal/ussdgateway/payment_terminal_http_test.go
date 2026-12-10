@@ -39,7 +39,7 @@ func TestPaymentClosingMessageOverHTTP(t *testing.T) {
 			t.Fatal(i, res.StatusCode, string(body))
 		}
 		if i == 8 {
-			want := "Please wait a few seconds for the mobile-money prompt. Enter your PIN only on that prompt."
+			want := "Please wait for the mobile-money prompt. Enter only your PIN on that prompt."
 			if string(body) != want || res.Header.Get("FreeFlow") != "FB" || res.Header.Get("Content-Type") != "text/plain; charset=utf-8" || res.Header.Get("Content-Length") != strconv.Itoa(len(want)) || api.calls != 0 {
 				t.Fatal("invalid closing response", res.Header, string(body), api.calls)
 			}

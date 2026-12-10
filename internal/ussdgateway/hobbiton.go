@@ -255,7 +255,7 @@ func hobbitonOutcome(text string) string {
 		return "payment_amount"
 	case strings.Contains(text, "Pay ZMW"):
 		return "payment_confirmation"
-	case strings.Contains(text, "Please wait a few seconds for the mobile-money prompt") || strings.Contains(text, "Payment request saved"):
+	case strings.Contains(text, "Please wait for the mobile-money prompt") || strings.Contains(text, "Payment request saved"):
 		return "payment_queued_after_close"
 	case strings.Contains(text, "Your original payment request will be retried"):
 		return "payment_retry_queued_after_close"
