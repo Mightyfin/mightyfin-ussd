@@ -284,12 +284,9 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 				return paymentContactScreen(current, phone)
 			}
 		}
-		// A repeated one-digit amount must never be mistaken for payment consent.
+		// Accept payment consent only on the separate final summary.
 		if len(parts) == 3 && parts[0] == "3" {
 			confirm := "1"
-			if parts[2] == "1" || current.hobbyBorrowerPhone != "" {
-				confirm = "2"
-			}
 			if input != confirm {
 				return repeatCurrentScreen(current, "CON Choose "+confirm+" to confirm payment.\n* Previous\n# Main")
 			}
@@ -298,10 +295,6 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 		current.hobbyPaymentPath += "*" + input
 	}
 	response := s.hobbitonLoanScreen(ctx, current, phone)
-	parts = strings.Split(current.hobbyPaymentPath, "*")
-	if len(parts) == 3 && parts[0] == "3" && parts[2] == "1" {
-		response = strings.Replace(response, "1 Confirm", "2 Confirm", 1)
-	}
 	return response
 }
 

@@ -218,9 +218,5 @@ func (s *Server) repaymentPayer(ctx context.Context, c *session, caller, input s
 	}
 	c.last = "payment"
 	response := s.hobbitonLoanScreen(ctx, c, caller)
-	parts := strings.Split(c.hobbyPaymentPath, "*")
-	if len(parts) == 3 && parts[2] == "1" {
-		response = strings.Replace(response, "1 Confirm", "2 Confirm", 1)
-	}
 	return response
 }

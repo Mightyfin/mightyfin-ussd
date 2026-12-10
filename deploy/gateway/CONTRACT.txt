@@ -54,9 +54,10 @@ welcome name is never replaced with an entered borrower's name.
 
 Select loan -> enter amount -> confirm payment number (defaulting to caller) or
 enter a different mobile-money number -> review borrower, loan, amount and payer ->
-2 Confirm payment. This supports own loans/another person's loans, funded by the
-caller or another authorized wallet. The final choice 2 differs from payer choice 1
-so a repeated payer-confirmation callback cannot initiate money movement. Only the
+1 Confirm payment. This supports own loans/another person's loans, funded by the
+caller or another authorized wallet. The paying-number confirmation and final financial consent are separate screens,
+both using 1. Without a gateway sequence ID, a repeated active answer cannot be
+distinguished from a new answer. Only the
 selected payer receives the provider PIN prompt. The application never collects it.
 * Previous navigates these separate steps. # Main clears the payment journey;
 a new repayment resets borrower, payer, loan selection and amount.
@@ -112,8 +113,7 @@ Session controls: five-minute in-memory session; caller, protocol and authorizat
 context are bound. Re-entry is a new session; saved lead data and LMS financial
 records persist. Initial/terminal duplicates replay. Active repeated digits can
 represent a real next answer (1 then 1); without a gateway sequence ID, all network
-retries cannot be distinguished from new answers. Financial confirmation differs
-from a repeated one-digit amount; stable financial keys
+retries cannot be distinguished from new answers. Payment confirmation is accepted on its own summary screen; stable financial keys
 prevent duplicate submission of the same confirmation. Keys include initiator, borrower, loan, amount and funding phone. A timeout after initiation is processing, not proof of failure. Do not clear
 pending records. A fresh attempt requires a new explicit customer confirmation.
 

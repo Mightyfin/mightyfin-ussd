@@ -139,9 +139,8 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 		borrowerLine, confirmation := "", "\n1 Confirm"
 		if session.hobbyBorrowerPhone != "" {
 			borrowerLine = "\nBorrower +" + borrower
-			// Paying-number confirmation uses 1. Final financial consent uses 2,
-			// so a retransmitted 1 cannot initiate a collection.
-			confirmation = "\n2 Confirm payment"
+			// Financial consent is requested on the separate payment summary.
+			confirmation = "\n1 Confirm payment"
 		}
 		return "CON Loan ..." + maskedLoan(loan) + borrowerLine + "\nPay ZMW " + amount + "\nFrom +" + payer + confirmation + "\n0 Cancel"
 	}

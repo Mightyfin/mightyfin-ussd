@@ -16,7 +16,7 @@ Sources of truth
   application, document or offer access. Welcome names still refer only to caller.
 - Select loan and amount, then confirm caller wallet or enter another payer wallet.
   The funding wallet never changes the selected borrower. Review borrower, loan,
-  amount and payer; 2 Confirm payment initiates once. The provider requests the PIN.
+  amount and payer; 1 Confirm payment initiates once. The provider requests the PIN.
 - Only disbursed loans with positive outstanding balances can be paid. Amounts are
   exact decimal ZMW, not floating-point. A fresh ownership/balance check precedes
   initiation. Reject an amount above the latest outstanding balance. The handset shows its
@@ -138,7 +138,7 @@ and remaining_due control the selected repayment. No group-wide charge is inferr
 
 Restricted on-behalf repayment correction (10 December 2026)
 Flow: caller -> borrower confirmation/entry -> loan selection -> amount -> payer
-confirmation/entry -> full review -> 2 Confirm payment. The default borrower and
+confirmation/entry -> full review -> 1 Confirm payment. The default borrower and
 payer both start as caller. Changing either phone never silently changes the other.
 A new enquiry remains attached to caller, not the borrower from a previous payment.
 The final selected loan is reverified against the selected borrower before POST;

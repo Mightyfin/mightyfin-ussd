@@ -77,8 +77,8 @@ func TestNyaliHandsetCollectionAndPostedState(t *testing.T) {
 		{"1", "2", "Next K250.00", "FC"}, {"1", "2", "Enter payment amount", "FC"},
 		{"25", "2", "Payment number +260970000001", "FC"},
 		{"2", "2", "Enter the mobile-money number", "FC"}, {"0970000002", "2", "Payment number +260970000002", "FC"},
-		{"1", "2", "From +260970000002", "FC"}, {"2", "2", "Please wait for the payment prompt.", "FB"},
-		{"2", "2", "Please wait for the payment prompt.", "FB"},
+		{"1", "2", "From +260970000002", "FC"}, {"1", "2", "Please wait for the payment prompt.", "FB"},
+		{"1", "2", "Please wait for the payment prompt.", "FB"},
 	} {
 		w := hobby(s, "nyali-flow", "0970000001", step.answer, step.kind)
 		if w.Code != 200 || w.Header().Get("FreeFlow") != step.flow || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 || strings.Contains(strings.ToLower(w.Body.String()), "nyali") || strings.Contains(strings.ToLower(w.Body.String()), "lipila") {
@@ -380,8 +380,8 @@ func TestBorrowerAndPayerSeparateAcrossHandsetFlow(t *testing.T) {
 				if api.calls != 0 || len(p.Store.Snapshot()) != 0 {
 					t.Fatal("charge before final confirmation")
 				}
-				step("2", "2", "Please wait for the payment prompt.", "FB")
-				step("2", "2", "Please wait for the payment prompt.", "FB")
+				step("1", "2", "Please wait for the payment prompt.", "FB")
+				step("1", "2", "Please wait for the payment prompt.", "FB")
 				if api.calls != 1 || api.lastPayer != payer {
 					t.Fatal("wrong payer/duplicate", api.calls, api.lastPayer)
 				}
@@ -414,7 +414,7 @@ func TestBorrowerPayerNavigationClearsStaleChoices(t *testing.T) {
 		{"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"}, {"20", "2", "Payment number"},
 		{"2", "2", "Enter the mobile-money number"}, {"0970000002", "2", "Payment number +260970000002"}, {"1", "2", "From +260970000002"},
 		{"*", "2", "Payment number"}, {"*", "2", "Enter payment amount"}, {"1", "2", "Payment number +260970000001"},
-		{"1", "2", "2 Confirm"}, {"1", "2", "2 Confirm payment"},
+		{"1", "2", "1 Confirm"}, {"2", "2", "1 Confirm payment"},
 	} {
 		w := hobby(s, "split-navigation", "0970000001", tc.input, tc.kind)
 		if !strings.Contains(w.Body.String(), tc.want) {
@@ -468,13 +468,13 @@ func TestDifferentPayerCanConfirmNewPaymentWhileEarlierAttemptPending(t *testing
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for _, step := range []struct{ input, kind, want string }{
 		{"29", "1", "Welcome"}, {"1", "2", "Borrower number"}, {"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"},
-		{"25", "2", "Payment number +260970000001"}, {"1", "2", "2 Confirm payment"}, {"2", "2", "Please wait for the payment prompt"},
+		{"25", "2", "Payment number +260970000001"}, {"1", "2", "1 Confirm payment"}, {"1", "2", "Please wait for the payment prompt"},
 	} {
 		w := hobby(s, "pending-other-wallet", "0970000001", step.input, step.kind)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 {
 			t.Fatal(step, w.Code, w.Body.String())
 		}
-		if step.input == "2" && w.Header().Get("FreeFlow") != "FB" {
+		if strings.Contains(step.want, "Please wait") && w.Header().Get("FreeFlow") != "FB" {
 			t.Fatal("confirmed attempt did not close", w.Body.String())
 		}
 	}
@@ -577,7 +577,7 @@ func TestNewHandsetConfirmationAcrossSessionsStartsIndependentAttempt(t *testing
 	for attempt, session := range []string{"first-payment", "retry-payment"} {
 		for _, step := range []struct{ input, kind, want string }{
 			{"29", "1", "Welcome"}, {"1", "2", "Borrower number"}, {"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"},
-			{"20", "2", "Payment number +260970000001"}, {"1", "2", "2 Confirm payment"},
+			{"20", "2", "Payment number +260970000001"}, {"1", "2", "1 Confirm payment"},
 		} {
 			w := hobby(s, session, "0970000001", step.input, step.kind)
 			if w.Code != 200 || w.Header().Get("FreeFlow") != "FC" || !strings.Contains(w.Body.String(), step.want) {
@@ -586,7 +586,7 @@ func TestNewHandsetConfirmationAcrossSessionsStartsIndependentAttempt(t *testing
 		}
 		want := "Please wait for the payment prompt"
 
-		w := hobby(s, session, "0970000001", "2", "2")
+		w := hobby(s, session, "0970000001", "1", "2")
 		if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), want) || phoneUnits(w.Body.String()) > 160 {
 			t.Fatal(attempt, w.Code, w.Body.String())
 		}

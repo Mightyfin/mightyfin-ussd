@@ -45,13 +45,13 @@ func TestPaymentMistakesPreserveStepAndRequireExplicitConfirmation(t *testing.T)
 	mistakes("valid mobile-money number", "", "abc", "123")
 	answer("0970000002", "Payment number +260970000002")
 	mistakes("Payment number +260970000002", "", "abc", "9")
-	answer("1", "2 Confirm payment")
-	mistakes("2 Confirm payment", "", "abc", "9", "1", "1", "22", "2.0", "**")
+	answer("1", "1 Confirm payment")
+	mistakes("1 Confirm payment", "", "abc", "9", "2", "2", "22", "2.0", "**")
 	c := s.sessions["hobbiton:"+sid]
 	if !strings.HasSuffix(c.hobbyPaymentPath, "*20.00") || c.hobbyPayerPhone != "260970000002" {
 		t.Fatal("review details lost")
 	}
-	w := hobby(s, sid, phone, "2", "2")
+	w := hobby(s, sid, phone, "1", "2")
 	if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), "Payment request saved") || len(p.Store.Snapshot()) != 1 || api.calls != 0 {
 		t.Fatal("corrected confirmation failed", w.Code, w.Body.String())
 	}

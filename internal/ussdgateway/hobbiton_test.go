@@ -299,9 +299,6 @@ func TestHobbitonLiveCollectionIntegration(t *testing.T) {
 			}
 		}
 		confirm := "1"
-		if amount == "1" {
-			confirm = "2"
-		}
 		for i := 0; i < 2; i++ {
 			w := hobby(s, "collection", "0762167007", confirm, "2")
 			if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), "payment prompt") || strings.Contains(strings.ToLower(w.Body.String()), "lipila") {
@@ -316,7 +313,7 @@ func TestHobbitonLiveCollectionIntegration(t *testing.T) {
 func TestHobbitonCollectionNavigationAndNoAccidentalConsent(t *testing.T) {
 	f := &fakePayments{status: "pending"}
 	s := &Server{Key: testKey, Payments: f, Reader: &fakeReader{}}
-	for _, input := range []string{"29", "3", "1", "25", "*", "*", "*", "3", "#", "3", "1", "1", "1"} {
+	for _, input := range []string{"29", "3", "1", "25", "*", "*", "*", "3", "#", "3", "1", "1", "2"} {
 		kind := "2"
 		if input == "29" {
 			kind = "1"
@@ -324,7 +321,7 @@ func TestHobbitonCollectionNavigationAndNoAccidentalConsent(t *testing.T) {
 		hobby(s, "nav-pay", "0762167007", input, kind)
 	}
 	if f.calls != 0 {
-		t.Fatal("repeated amount was treated as confirmation")
+		t.Fatal("wrong confirmation initiated payment")
 	}
 }
 func TestHobbitonPaymentStatusUsesLms(t *testing.T) {

@@ -33,7 +33,7 @@ func TestPaymentDispatchWaitsForTerminalResponseAndHandover(t *testing.T) {
 				}
 			}
 			started := time.Now()
-			w := hobby(s, "deferred-payment", caller, "2", "2")
+			w := hobby(s, "deferred-payment", caller, "1", "2")
 			if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !w.Flushed || !strings.Contains(w.Body.String(), "Payment request saved") || time.Since(started) > time.Second {
 				t.Fatal("terminal response failed", w.Code, w.Flushed, w.Body.String())
 			}
@@ -53,7 +53,7 @@ func TestPaymentDispatchWaitsForTerminalResponseAndHandover(t *testing.T) {
 				t.Fatal(api.calls, api.lastPayer)
 			}
 			p.dispatchNext(context.Background(), r.DispatchAfter.Add(time.Minute))
-			w = hobby(s, "deferred-payment", caller, "2", "2")
+			w = hobby(s, "deferred-payment", caller, "1", "2")
 			if api.calls != 1 || !strings.Contains(w.Body.String(), "Payment request saved") {
 				t.Fatal("duplicate callback dispatched again")
 			}
