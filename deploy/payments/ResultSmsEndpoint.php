@@ -6,6 +6,8 @@ use App\Services\SmsSender;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
+require_once __DIR__.'/SmsTemplates.php';
+
 // Private payment-result messages only. The gateway supplies freshly verified
 // Nyali evidence; neither customer text nor arbitrary message templates are accepted.
 final class ResultSmsEndpoint {
@@ -33,9 +35,8 @@ final class ResultSmsEndpoint {
                 return response()->json(['status'=>$existing->status==='sent'?'accepted':'unknown','sms_id'=>$existing->id]);
             }
             $short=substr($v['external_reference'],0,17);
-            $text=$v['outcome']==='paid'
-                ?'MightyFin: Payment of K'.$v['amount'].' received and recorded. Ref '.$short.'. Thank you.'
-                :'MightyFin: Payment of K'.$v['amount'].' was not completed. Ref '.$short.'. If your wallet was debited, contact support before paying again.';
+            $templateKey='payment.'.$v['outcome'];
+            $text=SmsTemplates::render($templateKey,['amount'=>$v['amount'],'reference'=>$short],true);
             // Durable intent before sending. An interrupted or uncertain send is
             // never automatically repeated: Zamtel has no established dedupe key.
             $row=SmsMessage::create([
@@ -43,6 +44,7 @@ final class ResultSmsEndpoint {
                 'message'=>$text,'message_hash'=>hash('sha256',$text),'dedupe_key'=>$dedupe,
                 'status'=>'sending','attempts'=>1,'queued_at'=>now(),
                 'metadata'=>['source'=>'ussd_nyali_payment_result','payload_hash'=>$payloadHash,
+                    'template_key'=>$templateKey,'template_version'=>SmsTemplates::catalogue()['version'],
                     'external_reference'=>$v['external_reference'],'provider_reference'=>$v['provider_reference'],
                     'loan_id'=>$v['loan_id'],'outcome'=>$v['outcome']],
             ]);

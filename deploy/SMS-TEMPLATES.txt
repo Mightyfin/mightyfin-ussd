@@ -1,0 +1,51 @@
+MightyFin SMS template assessment — 10 December 2026
+
+Catalogue: payments/templates/mightyfin-sms.json
+Plain-English preview: SMS-TEMPLATES.html
+Renderer: payments/SmsTemplates.php
+
+47 entries: 2 live, 41 prepared, 4 blocked.
+
+Live: payment.paid and payment.failed. These are the only keys allowed for actual
+sending by the current endpoint. The original verified-result, payer selection,
+idempotency and no-pending-SMS controls remain in force. Message text is preserved,
+so this catalogue change does not resend old notifications or change payment state.
+New audit rows record template_key and template_version.
+
+Prepared: generic and reason-specific payment outcomes; enquiries and follow-up;
+application receipt/review/action/decline/withdrawal; KYC request/upload/receipt/
+correction/verification; offers; payouts; repayment reminders/settlement; support;
+account/security messages; wallet postings; optional consented service notices.
+Each entry names the event, intended recipient and evidence needed. Prepared copy
+is not proof that the corresponding business process or event integration is live.
+
+Blocked: payment.pending, payment.submitting, payment.unknown and payment.unposted.
+These have no sendable body and cannot be rendered as an automatic result SMS.
+
+Assessment findings
+- Admin LMS has multiple notification classes, mainly mail/database flows; no shared
+  SMS-template model was found in the inspected checkout. Reuse its existing sender
+  and SMS audit records; do not change unrelated lending decisions or notifications.
+- Nyali's supplied status API does not expose a detailed failure reason in current
+  responses. Use the generic failure template. Specific low-balance, limit, declined
+  or expiry text requires an unambiguous verified reason code, never guesswork.
+- Lead receipt, submitted application, accepted documents, accepted offer, approved
+  payout and confirmed payment are different events. Do not substitute one for another.
+- USSD prospects remain PIN/OTP-free. The prepared OTP template applies only to an
+  existing non-USSD authentication process with an actual five-minute challenge.
+- Payout success, refunds, reversals, wallet postings, settlement and reminders need
+  authoritative recorded events and approved operational rules before activation.
+- Marketing needs recorded consent and a working preference/opt-out route.
+- No invented support numbers, prices, deadlines, rates or approval promises appear.
+
+Validation
+Strict placeholders, required/exact field sets, decimal money, real calendar dates,
+reference/OTP validation and official HTTPS links only. Every rendered template uses
+MightyFin and fits 160 GSM-7 units at the tested field boundaries. Unsupported input
+fails closed. Synthetic preview examples never contain live credentials/customer data.
+Rendering is separate from sending. Unconnected templates cannot send via the renderer.
+
+Webhook improvement
+See NYALI-CALLBACK-HANDOFF.txt. External Nyali owns the sender; our current notification
+worker polls the provided API. A future signed callback must preserve durable inbox,
+matching, posted-success gating and the existing per-payment SMS dedupe.

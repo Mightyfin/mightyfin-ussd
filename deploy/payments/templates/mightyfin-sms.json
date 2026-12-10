@@ -1,0 +1,570 @@
+{
+  "schema_version": 1,
+  "version": "2026-12-10.1",
+  "brand": "MightyFin",
+  "language": "en",
+  "automatic_payment_sms_policy": "Only verified failed or successful-and-posted results. No pending or unknown messages.",
+  "field_definitions": {
+    "amount": {
+      "type": "money",
+      "max_length": 16,
+      "example": "5200.00"
+    },
+    "reference": {
+      "type": "reference",
+      "max_length": 24,
+      "example": "USSD-0123456789ab"
+    },
+    "date": {
+      "type": "date",
+      "max_length": 10,
+      "example": "2026-12-20"
+    },
+    "link": {
+      "type": "https_url",
+      "max_length": 65,
+      "example": "https://mightyfinance.co.zm"
+    },
+    "code": {
+      "type": "otp",
+      "max_length": 6,
+      "example": "123456"
+    }
+  },
+  "templates": [
+    {
+      "key": "payment.paid",
+      "category": "Payments",
+      "activation": "live",
+      "body": "MightyFin: Payment of K{amount} received and recorded. Ref {reference}. Thank you.",
+      "event": "Nyali Successful AND posted=true",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Fresh matching Nyali result",
+        "Matching reference, loan, amount, payer and ZMW currency",
+        "Repayment posted"
+      ]
+    },
+    {
+      "key": "payment.failed",
+      "category": "Payments",
+      "activation": "live",
+      "body": "MightyFin: Payment of K{amount} was not completed. Ref {reference}. If your wallet was debited, contact support before paying again.",
+      "event": "Nyali Failed AND posted=false",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Fresh matching Nyali result",
+        "Definitive failure; not timeout or missing result"
+      ]
+    },
+    {
+      "key": "payment.failed_balance",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} payment failed due to insufficient wallet funds. Ref {reference}. If debited, contact support.",
+      "event": "Verified provider insufficient-funds code",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Unambiguous provider reason code; generic balance-or-limit text is insufficient"
+      ]
+    },
+    {
+      "key": "payment.failed_limit",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} payment failed because a wallet limit was reached. Ref {reference}. Contact your wallet provider.",
+      "event": "Verified provider limit code",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Unambiguous provider reason code"
+      ]
+    },
+    {
+      "key": "payment.failed_declined",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} payment was declined. Ref {reference}. Check payment status before trying again.",
+      "event": "Verified provider customer-declined code",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Definitive rejection linked to original attempt"
+      ]
+    },
+    {
+      "key": "payment.failed_expired",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} payment authorisation expired without completion. Ref {reference}. Check status before trying again.",
+      "event": "Verified provider final expiry",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Provider confirms attempt failed; elapsed USSD session alone is insufficient"
+      ]
+    },
+    {
+      "key": "payment.failed_provider",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} payment could not be completed by the wallet provider. Ref {reference}. Check status before trying again.",
+      "event": "Verified provider final technical failure",
+      "recipient": "Recorded payer wallet",
+      "required_evidence": [
+        "Definitive failed result, not timeout or Unknown"
+      ]
+    },
+    {
+      "key": "payment.reversed",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: Payment of K{amount} was reversed. Ref {reference}. Contact support if you need help.",
+      "event": "Verified reversal posted",
+      "recipient": "Verified affected payer",
+      "required_evidence": [
+        "Linked original transaction and reversal ledger entry"
+      ]
+    },
+    {
+      "key": "payment.refunded",
+      "category": "Payments",
+      "activation": "prepared",
+      "body": "MightyFin: Refund of K{amount} is confirmed. Ref {reference}.",
+      "event": "Verified successful refund",
+      "recipient": "Verified refund destination",
+      "required_evidence": [
+        "Approved refund",
+        "Provider success and linked financial posting"
+      ]
+    },
+    {
+      "key": "lead.received",
+      "category": "Enquiries",
+      "activation": "prepared",
+      "body": "MightyFin: Your loan enquiry {reference} has been received. Our team will help complete it. This is not loan approval.",
+      "event": "Lead saved after consent",
+      "recipient": "Enquiry contact",
+      "required_evidence": [
+        "Persisted USSD lead and consent"
+      ]
+    },
+    {
+      "key": "lead.follow_up",
+      "category": "Enquiries",
+      "activation": "prepared",
+      "body": "MightyFin: Your enquiry {reference} is with our team for follow-up. Please keep this reference.",
+      "event": "Follow-up recorded",
+      "recipient": "Enquiry contact",
+      "required_evidence": [
+        "Persisted follow-up activity"
+      ]
+    },
+    {
+      "key": "lead.assistance",
+      "category": "Enquiries",
+      "activation": "prepared",
+      "body": "MightyFin: Assistance requested for {reference}. Our team will follow up. Please keep this reference.",
+      "event": "Assistance request recorded",
+      "recipient": "Requesting caller",
+      "required_evidence": [
+        "Persisted support/lead activity"
+      ]
+    },
+    {
+      "key": "application.received",
+      "category": "Applications",
+      "activation": "prepared",
+      "body": "MightyFin: Application {reference} received. We will review it and advise on the next step. Receipt does not mean approval.",
+      "event": "Application submitted",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Durable submitted application; not a lead or draft"
+      ]
+    },
+    {
+      "key": "application.under_review",
+      "category": "Applications",
+      "activation": "prepared",
+      "body": "MightyFin: Application {reference} is under review. We will contact you if more information is needed.",
+      "event": "Application enters review",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Authoritative review status"
+      ]
+    },
+    {
+      "key": "application.action_required",
+      "category": "Applications",
+      "activation": "prepared",
+      "body": "MightyFin: Application {reference} needs your attention. Use your account or contact your loan officer for the next step.",
+      "event": "Customer action required",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Current actionable requirement; no sensitive reason in SMS"
+      ]
+    },
+    {
+      "key": "application.declined",
+      "category": "Applications",
+      "activation": "prepared",
+      "body": "MightyFin: We cannot approve application {reference} at this time. Contact support for more information or a review.",
+      "event": "Approved decline decision",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Recorded authorised decision and permitted customer explanation"
+      ]
+    },
+    {
+      "key": "application.withdrawn",
+      "category": "Applications",
+      "activation": "prepared",
+      "body": "MightyFin: Application {reference} has been withdrawn. Contact support if you did not request this.",
+      "event": "Withdrawal confirmed",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Recorded withdrawal; payout race resolved"
+      ]
+    },
+    {
+      "key": "kyc.required",
+      "category": "Identity documents",
+      "activation": "prepared",
+      "body": "MightyFin: Documents are needed for application {reference}. Use your account or loan officer to complete the requirements.",
+      "event": "Outstanding documents identified",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Current requirements linked to existing application"
+      ]
+    },
+    {
+      "key": "kyc.upload_link",
+      "category": "Identity documents",
+      "activation": "prepared",
+      "body": "MightyFin: Complete documents for {reference}: {link} Never share this link.",
+      "event": "Secure upload link issued",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Short-lived application-bound link",
+        "Verified delivery destination"
+      ]
+    },
+    {
+      "key": "kyc.received",
+      "category": "Identity documents",
+      "activation": "prepared",
+      "body": "MightyFin: Documents for {reference} have been received and await review. Receipt does not mean verification or loan approval.",
+      "event": "Documents received",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Document receipt recorded; no claim of acceptance"
+      ]
+    },
+    {
+      "key": "kyc.correction",
+      "category": "Identity documents",
+      "activation": "prepared",
+      "body": "MightyFin: Documents for {reference} need correction. Check your account or contact your loan officer for details.",
+      "event": "Correction requested",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Recorded reviewer correction request"
+      ]
+    },
+    {
+      "key": "kyc.verified",
+      "category": "Identity documents",
+      "activation": "prepared",
+      "body": "MightyFin: Required identity checks for {reference} are complete. Loan approval is a separate decision.",
+      "event": "Required KYC accepted",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "All required checks accepted by authorised process"
+      ]
+    },
+    {
+      "key": "offer.ready",
+      "category": "Offers",
+      "activation": "prepared",
+      "body": "MightyFin: An offer is ready for {reference}. Review the full terms in your account or with your loan officer before accepting.",
+      "event": "Current offer issued",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Current valid offer version",
+        "Full terms accessible"
+      ]
+    },
+    {
+      "key": "offer.expiring",
+      "category": "Offers",
+      "activation": "prepared",
+      "body": "MightyFin: The offer for {reference} expires on {date}. Review its terms before accepting. Contact your loan officer for help.",
+      "event": "Offer expiry reminder",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Actual unaccepted offer and exact expiry date"
+      ]
+    },
+    {
+      "key": "offer.accepted",
+      "category": "Offers",
+      "activation": "prepared",
+      "body": "MightyFin: Your acceptance for {reference} is recorded. Any payout remains subject to required checks and release approval.",
+      "event": "Offer acceptance recorded",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Explicit acceptance of current offer version"
+      ]
+    },
+    {
+      "key": "offer.expired",
+      "category": "Offers",
+      "activation": "prepared",
+      "body": "MightyFin: The offer for {reference} has expired. Contact your loan officer to discuss the next step.",
+      "event": "Offer expired",
+      "recipient": "Verified applicant",
+      "required_evidence": [
+        "Authoritative expiry; no later accepted version"
+      ]
+    },
+    {
+      "key": "payout.processing",
+      "category": "Payouts",
+      "activation": "prepared",
+      "body": "MightyFin: Payout {reference} is being processed. Check status later. Do not submit another request.",
+      "event": "Payout operation submitted",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Durable payout operation; not approval alone"
+      ]
+    },
+    {
+      "key": "payout.paid",
+      "category": "Payouts",
+      "activation": "prepared",
+      "body": "MightyFin: Payout of K{amount} is confirmed. Ref {reference}. Check your account for repayment details.",
+      "event": "Payout verified and posted",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Provider success",
+        "Disbursement posting",
+        "Approved verified destination"
+      ]
+    },
+    {
+      "key": "payout.failed",
+      "category": "Payouts",
+      "activation": "prepared",
+      "body": "MightyFin: Payout {reference} was not completed. Our team will check the next step. Contact your loan officer for help.",
+      "event": "Definitive payout failure",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Verified failed payout; unknown outcome excluded"
+      ]
+    },
+    {
+      "key": "repayment.due",
+      "category": "Repayments",
+      "activation": "prepared",
+      "body": "MightyFin: K{amount} is due on {date}. Ref {reference}. Dial *488*29# to check your loan and make a payment.",
+      "event": "Approved due-date reminder",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Current LMS due amount/date",
+        "Approved reminder schedule and contact policy"
+      ]
+    },
+    {
+      "key": "repayment.overdue",
+      "category": "Repayments",
+      "activation": "prepared",
+      "body": "MightyFin: Our records show K{amount} overdue. Ref {reference}. Dial *488*29# or contact your loan officer if you need help.",
+      "event": "Approved arrears reminder",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Current arrears",
+        "Pending/disputed payment checks",
+        "Approved contact policy"
+      ]
+    },
+    {
+      "key": "repayment.settled",
+      "category": "Repayments",
+      "activation": "prepared",
+      "body": "MightyFin: Loan {reference} is fully repaid and closed in our records. Thank you.",
+      "event": "Loan settled and closed",
+      "recipient": "Verified borrower",
+      "required_evidence": [
+        "Zero authoritative balance and confirmed closure"
+      ]
+    },
+    {
+      "key": "support.received",
+      "category": "Support",
+      "activation": "prepared",
+      "body": "MightyFin: Your support request {reference} has been received. Please keep this reference when contacting us.",
+      "event": "Support case recorded",
+      "recipient": "Verified case contact",
+      "required_evidence": [
+        "Durable case reference"
+      ]
+    },
+    {
+      "key": "support.assigned",
+      "category": "Support",
+      "activation": "prepared",
+      "body": "MightyFin: Your support request {reference} has been assigned to our team. We will contact you through the agreed channel.",
+      "event": "Support case assigned",
+      "recipient": "Verified case contact",
+      "required_evidence": [
+        "Actual assigned owner and agreed contact route"
+      ]
+    },
+    {
+      "key": "support.resolved",
+      "category": "Support",
+      "activation": "prepared",
+      "body": "MightyFin: Support request {reference} is marked resolved. Contact us with this reference if you still need help.",
+      "event": "Support case resolved",
+      "recipient": "Verified case contact",
+      "required_evidence": [
+        "Recorded resolution; financial cases reconciled"
+      ]
+    },
+    {
+      "key": "account.welcome",
+      "category": "Accounts",
+      "activation": "prepared",
+      "body": "MightyFin: Welcome. Your account is ready. Sign in through our official website. Never share passwords or wallet PINs.",
+      "event": "Account activated",
+      "recipient": "Verified account contact",
+      "required_evidence": [
+        "Activated account; never triggered by provisional USSD lead"
+      ]
+    },
+    {
+      "key": "account.recovery",
+      "category": "Accounts",
+      "activation": "prepared",
+      "body": "MightyFin: An account recovery request was received. If this was not you, contact support. Ref {reference}.",
+      "event": "Recovery request recorded",
+      "recipient": "Existing verified account contact",
+      "required_evidence": [
+        "Verified delivery destination; no private data disclosed"
+      ]
+    },
+    {
+      "key": "security.password_changed",
+      "category": "Security",
+      "activation": "prepared",
+      "body": "MightyFin: Your account password was changed. If this was not you, contact support immediately.",
+      "event": "Password change completed",
+      "recipient": "Verified account contact",
+      "required_evidence": [
+        "Completed credential change"
+      ]
+    },
+    {
+      "key": "security.phone_changed",
+      "category": "Security",
+      "activation": "prepared",
+      "body": "MightyFin: Your account contact number was changed. If this was not you, contact support immediately.",
+      "event": "Verified phone change completed",
+      "recipient": "Approved notification destinations",
+      "required_evidence": [
+        "Verified contact update and approved old/new contact notification policy"
+      ]
+    },
+    {
+      "key": "security.otp",
+      "category": "Security",
+      "activation": "prepared",
+      "body": "MightyFin: Your verification code is {code}. It expires in 5 minutes. Do not share it. We will never ask for your wallet PIN.",
+      "event": "Existing non-USSD authentication challenge",
+      "recipient": "Verified authentication destination",
+      "required_evidence": [
+        "Actual 5-minute challenge",
+        "Attempt limits",
+        "Not for USSD lead capture"
+      ]
+    },
+    {
+      "key": "wallet.credit",
+      "category": "Wallets",
+      "activation": "prepared",
+      "body": "MightyFin: A wallet credit of K{amount} is confirmed. Ref {reference}.",
+      "event": "Verified wallet credit posted",
+      "recipient": "Verified wallet holder",
+      "required_evidence": [
+        "Authoritative posting",
+        "Approved partner-issued wallet service"
+      ]
+    },
+    {
+      "key": "wallet.debit",
+      "category": "Wallets",
+      "activation": "prepared",
+      "body": "MightyFin: A wallet debit of K{amount} is confirmed. Ref {reference}.",
+      "event": "Verified wallet debit posted",
+      "recipient": "Verified wallet holder",
+      "required_evidence": [
+        "Authoritative posting",
+        "Approved partner-issued wallet service"
+      ]
+    },
+    {
+      "key": "marketing.notice",
+      "category": "Optional notices",
+      "activation": "prepared",
+      "body": "MightyFin: View available services on our official website. Manage message preferences here: {link}",
+      "event": "Approved opted-in service notice",
+      "recipient": "Opted-in contact",
+      "required_evidence": [
+        "Recorded marketing consent",
+        "Approved copy",
+        "Working preference/opt-out route"
+      ]
+    },
+    {
+      "key": "payment.pending",
+      "category": "Payments",
+      "activation": "blocked",
+      "body": null,
+      "event": "Not permitted for automatic payment-result SMS",
+      "recipient": "None",
+      "required_evidence": [
+        "Blocked by the confirmed-results-only rule"
+      ]
+    },
+    {
+      "key": "payment.submitting",
+      "category": "Payments",
+      "activation": "blocked",
+      "body": null,
+      "event": "Not permitted for automatic payment-result SMS",
+      "recipient": "None",
+      "required_evidence": [
+        "Blocked by the confirmed-results-only rule"
+      ]
+    },
+    {
+      "key": "payment.unknown",
+      "category": "Payments",
+      "activation": "blocked",
+      "body": null,
+      "event": "Not permitted for automatic payment-result SMS",
+      "recipient": "None",
+      "required_evidence": [
+        "Blocked by the confirmed-results-only rule"
+      ]
+    },
+    {
+      "key": "payment.unposted",
+      "category": "Payments",
+      "activation": "blocked",
+      "body": null,
+      "event": "Not permitted for automatic payment-result SMS",
+      "recipient": "None",
+      "required_evidence": [
+        "Blocked by the confirmed-results-only rule"
+      ]
+    }
+  ]
+}

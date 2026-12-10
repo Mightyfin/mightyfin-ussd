@@ -19,6 +19,7 @@ function smsCall($fields=[]){global $sender,$endpoint;
 }
 [$status,$body]=smsCall();check($status===200&&$body['status']==='accepted','paid result accepted');
 check(count($sender->sent)===1&&$sender->sent[0][0]==='260970000002','SMS goes to payer');
+$first=App\Models\SmsMessage::first();check($first->metadata['template_key']==='payment.paid'&&$first->metadata['template_version']==='2026-12-10.1','template version recorded');
 check(str_contains($sender->sent[0][1],'received and recorded')&&!str_contains($sender->sent[0][1],'Lipila'),'success wording');
 smsCall();check(count($sender->sent)===1,'duplicate callback does not resend');
 [$status]=smsCall(['phone'=>'260970000003']);check($status===409&&count($sender->sent)===1,'same result cannot change recipient');

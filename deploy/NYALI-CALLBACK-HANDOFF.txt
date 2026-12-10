@@ -1,0 +1,96 @@
+Nyali -> MightyFin USSD payment callback: assessment and proposed handoff
+10 December 2026
+
+Ownership
+Nyali is hosted and operated externally by its own team. Work in this repository
+is limited to MightyFin's USSD gateway, SMS adapter and integration contracts.
+Do not change, deploy, query databases in, or operate a local Nyali installation.
+Use only the external partner APIs and agreed callback contract supplied by Nyali.
+
+Confirmed current behaviour on our side
+- Our gateway initiates a repayment with an external_reference and selected loan.
+- It checks the external /payments API every 15 seconds for reconciliation.
+- Our SMS worker rechecks final results and sends through our existing Zamtel service.
+- Paid SMS requires Successful and posted=true. Failed SMS requires a verified
+  Failed result. Pending, Submitting, Unknown and unposted success send no SMS.
+- Our existing /ussd route is Hobbiton's handset callback, NOT a payment webhook.
+- No Nyali -> USSD payment-webhook receiver is deployed by this assessment.
+- Lipila webhook documentation does not prove that an external Nyali -> partner
+  sender exists, is configured, or uses the same signing scheme.
+
+Recommended delivery path
+Lipila -> external Nyali service -> loan posting + notification outbox -> signed
+Nyali callback -> durable MightyFin receiver/inbox -> existing deduplicated SMS
+worker -> Zamtel -> payer handset.
+
+Nyali team responsibilities
+1. Verify and deduplicate Lipila results under its own provider contract.
+2. For success, post the repayment and save the partner event in the same database
+   transaction. Emit paid only after the actual posting is committed. Save an
+   equivalent final-failure event after definitive failure.
+3. Deliver the event to the partner URL with stable event ID and external_reference.
+   Retry with bounded backoff on timeout/non-success; retain failed deliveries for
+   operations. Retry an event, never initiate another payment to repair delivery.
+4. Provide its actual sender contract, signing format, retry horizon, registration
+   method and a synthetic test event. Confirm events are scoped to our partner token.
+
+Proposed receiver contract (not yet implemented or agreed)
+Method: POST over HTTPS. Dedicated callback path to be agreed; do not point at /ussd.
+JSON example:
+{
+  "event_id": "fixture-event-0001",
+  "event_type": "payment.posted",
+  "occurred_at": "2026-12-10T09:00:00Z",
+  "external_reference": "USSD-<64 lowercase hex characters>",
+  "reference": "<provider UUID>",
+  "loan_id": 42,
+  "amount": "20.00",
+  "currency": "ZMW",
+  "msisdn": "260970000001",
+  "status": "Successful",
+  "posted": true,
+  "posted_at": "2026-12-10T09:00:00Z"
+}
+Failure: event_type=payment.failed, status=Failed, posted=false. A safe typed reason
+may be included, but a missing or ambiguous reason must use the generic template.
+Exact amount representation, timestamp format and event names need joint agreement.
+The sample number, loan and event are synthetic, not a real customer/payment.
+
+Recommended signing (proposal, not a claim about Nyali's current sender)
+Use a new partner-specific random signing secret, separate from the API bearer token
+and Lipila's merchant signing secret. Standard Webhooks-compatible HMAC-SHA256 is a
+suitable option: webhook-id, webhook-timestamp, webhook-signature over
+id + '.' + timestamp + '.' + raw HTTP body. Agree key encoding/rotation and a five-
+minute past/future timestamp tolerance. Use constant-time signature comparison.
+Do not log, commit, email in a public document or place signing keys on handsets.
+
+Our receiver responsibilities once the contract is agreed
+- Verify signature and timestamp before accepting the event.
+- Match external_reference to a real local attempt, then validate provider reference,
+  loan, payer, exact amount and currency. Quarantine unknown/conflicting evidence.
+- Persist event ID and payload fingerprint before acknowledging. Repeated same-ID,
+  same-payload events acknowledge safely; changed payloads conflict.
+- Record payment-state and notification intent durably. A paid event requires actual
+  posting evidence; never infer completion from an authorisation prompt or timeout.
+- Reuse existing SMS dedupe by external_reference + final outcome, not just event ID.
+  This prevents two event IDs or a polling/webhook race sending the same SMS twice.
+- Acknowledge durable receipt promptly; run SMS delivery outside the HTTP request.
+  SMS-provider failure must not change financial status or cause another collection.
+- Keep /payments polling as a fallback for missed callbacks and reconciliation.
+
+Acceptance evidence required before calling push notifications live
+Valid signed posted and failed events; invalid/expired signatures; duplicate IDs;
+changed duplicate payload; amount/payer/loan mismatch; unknown references; SMS outage;
+process restart; polling/webhook race; signed retry; successful durable acknowledgment.
+Use synthetic events. Do not send customer SMS or initiate money during contract tests.
+
+Questions for Nyali
+- Is an outbound partner sender deployed? How is our callback URL registered?
+- What are its exact JSON fields, headers, signing algorithm and secret exchange?
+- Is the success event saved atomically with loan posting? What is the retry policy?
+- Can /payments support exact-reference lookup or pagination beyond its 500-row cap?
+- Can terminal provider reason codes be included in events/status responses?
+
+External reference convention already in use: USSD- plus 64 lowercase hex characters.
+Our egress IPv4 previously verified: 187.124.27.67; recheck before any IP allowlisting.
+Public USSD host: https://ussd.mightyfinance.co.zm (no payment callback route yet).
