@@ -38,6 +38,8 @@ type session struct {
 	payPage            int
 	hobbyPayerPhone    string
 	hobbyBorrowerPhone string
+	hobbyBorrowerName  string
+	hobbyPayerName     string
 	hobbyNames         []string
 	hobbyPage          int
 	hobbyWelcome       string

@@ -192,6 +192,8 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	current.payPage = next.payPage
 	current.hobbyPayerPhone = next.hobbyPayerPhone
 	current.hobbyBorrowerPhone = next.hobbyBorrowerPhone
+	current.hobbyBorrowerName = next.hobbyBorrowerName
+	current.hobbyPayerName = next.hobbyPayerName
 	// Correlate handset stages without recording the caller, entered number,
 	// session identifier, free-text input, balance or authentication secrets.
 	log.Printf("Hobbiton journey: trace=%x stage=%s outcome=%s", trace[:6], next.last, hobbitonOutcome(response))

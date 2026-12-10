@@ -52,6 +52,13 @@ restricted repayment lookup; it grants no account, documents, offers or applicat
 access. Match exactly one Nyali customer with that normalized mobile. The caller's
 welcome name is never replaced with an entered borrower's name.
 
+Borrower and paying-number confirmation show the matched Nyali customer name
+alongside the number when available. Names are checked for that exact phone,
+sanitised and shortened to fit the screen. Changing a number clears its previous
+name. An absent/failed name lookup falls back to the number and does not prevent
+an unregistered funding wallet from paying. Funding-name lookup never changes the
+borrower, caller greeting or selected loan, and is not wallet-ownership evidence.
+
 Select loan -> enter amount -> confirm payment number (defaulting to caller) or
 enter a different mobile-money number -> review borrower, loan, amount and payer ->
 1 Confirm payment. This supports own loans/another person's loans, funded by the

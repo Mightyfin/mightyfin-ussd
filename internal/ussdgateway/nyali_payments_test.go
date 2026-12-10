@@ -89,9 +89,12 @@ func TestNyaliHandsetCollectionAndPostedState(t *testing.T) {
 		t.Fatal(api.calls, api.lastPayer)
 	}
 	for _, phone := range api.verifyPhones {
-		if phone != "260970000001" {
-			t.Fatal("payer used for borrower lookup", phone)
+		if phone != "260970000001" && phone != "260970000002" {
+			t.Fatal("unexpected identity lookup", phone)
 		}
+	}
+	if api.verifyPhones[len(api.verifyPhones)-1] != "260970000001" {
+		t.Fatal("payment did not reverify the selected borrower")
 	}
 	api.listed = []nyali.Payment{{Reference: "provider-fixture", External: api.lastRef, LoanID: 42, MSISDN: api.lastPayer, Amount: "25.00", Currency: "ZMW", Status: "Successful", Posted: false}}
 	status, e := p.Status(context.Background(), "260970000001", 42)

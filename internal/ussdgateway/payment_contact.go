@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func normalizePaymentPhone(value string) string {
@@ -21,6 +22,9 @@ func paymentContactScreen(c *session, caller string) string {
 	name := "Repay loan"
 	if c.hobbyPayerPhone == caller && strings.HasPrefix(c.hobbyWelcome, "Welcome ") && c.hobbyWelcome != "Welcome to MightyFin" {
 		name = c.hobbyWelcome
+	}
+	if c.hobbyPayerName != "" {
+		name = "Repay loan\n" + c.hobbyPayerName
 	}
 	return "CON " + name + "\nPayment number +" + c.hobbyPayerPhone + "\n1 Confirm\n2 Enter phone number\n* Previous\n# Main"
 }
@@ -42,6 +46,7 @@ func (s *Server) paymentContact(ctx context.Context, c *session, caller, input s
 			return "CON Enter a valid mobile-money number, e.g. 0970000001.\n* Previous\n# Main"
 		}
 		c.hobbyPayerPhone = phone
+		s.lookupPayerName(ctx, c)
 		c.last = "payment-contact"
 		return paymentContactScreen(c, caller)
 	}
@@ -136,12 +141,17 @@ func supportsBorrowerRepayment(p Payments) bool {
 	return ok && provider.SupportsBorrowerRepayment()
 }
 func repaymentBorrowerScreen(c *session) string {
-	return "CON Whose loan are you paying?\nBorrower number +" + c.hobbyBorrowerPhone + "\n1 Confirm\n2 Enter borrower number\n* Previous\n# Main"
+	name := ""
+	if c.hobbyBorrowerName != "" {
+		name = c.hobbyBorrowerName + "\n"
+	}
+	return "CON Whose loan are you paying?\n" + name + "Borrower number +" + c.hobbyBorrowerPhone + "\n1 Confirm\n2 Enter borrower number\n* Previous\n# Main"
 }
 func (s *Server) repaymentBorrower(ctx context.Context, c *session, caller, input string) string {
 	if input == "#" || input == "0" || (input == "*" && c.last == "payment-borrower") {
 		c.last = "home"
 		c.hobbyBorrowerPhone = ""
+		c.hobbyBorrowerName, c.hobbyPayerName = "", ""
 		c.hobbyPaymentPath = ""
 		c.payLoans = nil
 		return hobbyHome(c)
@@ -156,7 +166,9 @@ func (s *Server) repaymentBorrower(ctx context.Context, c *session, caller, inpu
 			return "CON Enter a valid borrower phone number.\n* Previous\n# Main"
 		}
 		c.hobbyBorrowerPhone = number
+		s.lookupBorrowerName(ctx, c)
 		c.hobbyPayerPhone = caller
+		c.hobbyPayerName = ""
 		c.payLoans = nil
 		c.hobbyPaymentPath = "3"
 		c.payPage = 0
@@ -180,6 +192,7 @@ func (s *Server) repaymentPayer(ctx context.Context, c *session, caller, input s
 	if input == "#" {
 		c.last = "home"
 		c.hobbyBorrowerPhone = ""
+		c.hobbyBorrowerName, c.hobbyPayerName = "", ""
 		c.hobbyPaymentPath = ""
 		c.payLoans = nil
 		return hobbyHome(c)
@@ -197,6 +210,7 @@ func (s *Server) repaymentPayer(ctx context.Context, c *session, caller, input s
 			return "CON Enter a valid mobile-money number.\n* Previous\n# Main"
 		}
 		c.hobbyPayerPhone = number
+		s.lookupPayerName(ctx, c)
 		c.last = "payment-contact"
 		return paymentContactScreen(c, caller)
 	}
@@ -219,4 +233,31 @@ func (s *Server) repaymentPayer(ctx context.Context, c *session, caller, input s
 	c.last = "payment"
 	response := s.hobbitonLoanScreen(ctx, c, caller)
 	return response
+}
+
+func (s *Server) repaymentName(ctx context.Context, phone string) string {
+	source, ok := s.Payments.(interface {
+		RepaymentName(context.Context, string) (string, error)
+	})
+	if !ok {
+		return ""
+	}
+	lookup, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	name, err := source.RepaymentName(lookup, phone)
+	if err != nil {
+		return ""
+	}
+	return asciiLabel(strings.Join(strings.Fields(name), " "), 40)
+}
+func (s *Server) lookupBorrowerName(ctx context.Context, c *session) {
+	c.hobbyBorrowerName = s.repaymentName(ctx, c.hobbyBorrowerPhone)
+}
+func (s *Server) lookupPayerName(ctx context.Context, c *session) {
+	c.hobbyPayerName = ""
+	if c.hobbyPayerPhone == c.hobbyBorrowerPhone && c.hobbyBorrowerName != "" {
+		c.hobbyPayerName = c.hobbyBorrowerName
+		return
+	}
+	c.hobbyPayerName = s.repaymentName(ctx, c.hobbyPayerPhone)
 }

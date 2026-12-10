@@ -106,6 +106,17 @@ func (p *NyaliPayments) Welcome(ctx context.Context, phone string) (string, erro
 	}
 	return "", e
 }
+
+// RepaymentName recognises a phone without requiring a loan or granting account
+// access. The caller, borrower and funding wallet remain separate identities.
+func (p *NyaliPayments) RepaymentName(ctx context.Context, phone string) (string, error) {
+	c, err := p.customer(ctx, phone, false)
+	if err != nil {
+		return "", err
+	}
+	return c.Name, nil
+}
+
 func (p *NyaliPayments) HasPayable(ctx context.Context, phone string) (bool, error) {
 	c, e := p.customer(ctx, phone, false)
 	if errors.Is(e, errNyaliNoMatch) {

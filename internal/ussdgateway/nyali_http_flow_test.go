@@ -51,8 +51,8 @@ func TestNyaliHTTPThroughHandsetAndPosting(t *testing.T) {
 				t.Error("invalid verification payload", err)
 			}
 			verifyCalls++
-			if b["phone"] == "260970000003" {
-				// The initiating caller need not have their own Nyali account.
+			if b["phone"] == "260970000003" || b["phone"] == "260970000002" {
+				// Neither the initiating caller nor the funding wallet needs a Nyali account.
 				json.NewEncoder(w).Encode(map[string]any{"ok": true, "clients": []any{}})
 				return
 			}

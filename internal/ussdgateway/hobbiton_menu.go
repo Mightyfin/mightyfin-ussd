@@ -121,6 +121,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 	}
 	if input == "#" || (input == "*" && current.last != "product") {
 		current.hobbyPaymentPath = ""
+		current.hobbyBorrowerName, current.hobbyPayerName = "", ""
 		current.last = "home"
 		return hobbyHome(current)
 	}
@@ -164,15 +165,19 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 			if input == "3" {
 				if supportsBorrowerRepayment(s.Payments) {
 					current.hobbyBorrowerPhone, current.hobbyPayerPhone = phone, phone
+					current.hobbyPayerName = ""
+					s.lookupBorrowerName(ctx, current)
 					current.payLoans = nil
 					current.last = "payment-borrower"
 					return repaymentBorrowerScreen(current)
 				}
 				current.last = "payment-contact"
 				current.hobbyPayerPhone = phone
+				s.lookupPayerName(ctx, current)
 				return paymentContactScreen(current, phone)
 			}
 			current.hobbyBorrowerPhone, current.hobbyPayerPhone = "", ""
+			current.hobbyBorrowerName, current.hobbyPayerName = "", ""
 			current.last = "payment"
 			return s.hobbitonLoanScreen(ctx, current, phone)
 		}
@@ -280,6 +285,7 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 			if current.hobbyBorrowerPhone != "" {
 				current.hobbyPaymentPath += "*" + amount
 				current.hobbyPayerPhone = phone
+				s.lookupPayerName(ctx, current)
 				current.last = "payment-contact"
 				return paymentContactScreen(current, phone)
 			}
