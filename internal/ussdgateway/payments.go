@@ -176,6 +176,9 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 	if err != nil {
 		return "END Payment request is processing. Check payment status before retrying."
 	}
+	if status == "existing_pending" {
+		return "END A payment is already pending for this loan.\nNo new prompt was sent. Check payment status before retrying."
+	}
 	if refs, ok := s.Payments.(interface{ Reference(string, int64) string }); ok {
 		if ref := refs.Reference(borrower, loan); ref != "" && (status == "pending" || status == "processing" || status == "existing_pending") {
 			if status == "pending" {

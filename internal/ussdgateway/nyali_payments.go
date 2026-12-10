@@ -299,10 +299,10 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 		return "unavailable", nil
 	}
 	if !fresh {
-		if r.BorrowerHash != nyali.Caller(canonical) || (r.InitiatorHash != "" && r.InitiatorHash != nyali.Caller(initiator)) {
-			return "existing_pending", nil
-		}
-		return nyaliStatus(r), nil
+		// An exact-reference replay was handled above. A different request is
+		// blocked by an unresolved operation on this loan, even if the caller
+		// changes the amount or paying wallet. No new prompt was requested.
+		return "existing_pending", nil
 	}
 	result, e := p.Client.Collect(ctx, id, payer, a, r.Ref)
 	if e != nil {

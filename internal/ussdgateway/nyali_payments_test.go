@@ -453,3 +453,28 @@ func TestOnBehalfReceiptSurvivesRestartAndOtherCallerCannotDuplicate(t *testing.
 		t.Fatal("receipt lookup initiated another payment")
 	}
 }
+
+func TestDifferentPayerPendingLoanDoesNotPromiseAnotherPrompt(t *testing.T) {
+	p, api, _, _ := newNyaliFixture(t)
+	// A real unresolved attempt exists for this loan from a different wallet.
+	p.CollectFor(context.Background(), "260970000001", "260970000001", "260970000002", 42, "20", strings.Repeat("d", 64))
+	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
+	for _, step := range []struct{ input, kind, want string }{
+		{"29", "1", "Welcome"}, {"1", "2", "Borrower number"}, {"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"},
+		{"25", "2", "Payment number +260970000001"}, {"1", "2", "2 Confirm payment"}, {"2", "2", "No new prompt was sent"},
+	} {
+		w := hobby(s, "pending-other-wallet", "0970000001", step.input, step.kind)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 {
+			t.Fatal(step, w.Code, w.Body.String())
+		}
+		if step.input == "2" && w.Header().Get("FreeFlow") != "FB" {
+			t.Fatal("blocked attempt did not close", w.Body.String())
+		}
+	}
+	if api.calls != 1 || api.lastPayer != "260970000002" {
+		t.Fatal("pending guard charged another wallet", api.calls, api.lastPayer)
+	}
+	if got := hobbitonOutcome("END A payment is already pending for this loan. No new prompt was sent."); got != "existing_payment_pending" {
+		t.Fatal(got)
+	}
+}

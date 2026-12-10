@@ -181,3 +181,12 @@ Never reset SMS audit/journal state to force a retry. SMS rejection, timeout or
 storage failure cannot change the payment or ledger result. The configured cutoff
 allows today's existing verified terminal attempts but excludes old historical
 payments. Unknown/submitting/pending and unposted success never receive result SMS.
+
+Pending-payment guard wording (10 December 2026)
+A different request for a loan with an unresolved operation now returns
+existing_pending, regardless of whether caller/amount/paying wallet changed.
+USSD says an earlier payment is pending and no new prompt was sent. It must not
+say to wait for a new prompt when the provider was not called. Exact-reference
+retries retain their original result. Operators must resolve the original payment
+with external Nyali/Lipila; do not clear a pending operation to try another wallet.
+Journey logs distinguish existing_payment_pending from provider_prompt_pending.
