@@ -92,7 +92,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ready = p.Ready(ctx)
 			cancel()
 		}
-		b, _ := json.Marshal(map[string]any{"status": "ok", "service": "ussd-gateway", "callback_ready": true, "contract": "mightyfin-v1-proposed", "hobbiton_get_ready": true, "hobbiton_get_mode": hobbitonMode, "mode": mode, "customer_onboarding_ready": false, "lead_capture_enabled": s.Leads != nil, "payment_menu_enabled": s.Payments != nil, "financial_actions_enabled": ready, "repayment_backend": backend})
+		smsEnabled := false
+		if p, ok := s.Payments.(*NyaliPayments); ok {
+			smsEnabled = p.Notifier != nil && !p.SMSFrom.IsZero()
+		}
+		b, _ := json.Marshal(map[string]any{"payment_result_sms_enabled": smsEnabled, "status": "ok", "service": "ussd-gateway", "callback_ready": true, "contract": "mightyfin-v1-proposed", "hobbiton_get_ready": true, "hobbiton_get_mode": hobbitonMode, "mode": mode, "customer_onboarding_ready": false, "lead_capture_enabled": s.Leads != nil, "payment_menu_enabled": s.Payments != nil, "financial_actions_enabled": ready, "repayment_backend": backend})
 		output(w, 200, string(b))
 		return
 	}

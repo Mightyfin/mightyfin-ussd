@@ -30,6 +30,8 @@ type Entry struct {
 	Created           time.Time `json:"created"`
 	Updated           time.Time `json:"updated"`
 	ErrorCode         string    `json:"error_code,omitempty"`
+	SMSPaid           string    `json:"sms_paid,omitempty"`
+	SMSFailed         string    `json:"sms_failed,omitempty"`
 }
 
 func (e Entry) Open() bool { return e.Status != "Failed" && !(e.Status == "Successful" && e.Posted) }
@@ -218,6 +220,8 @@ func (s *Store) Update(e Entry) error {
 	if prior.Status == "Failed" && (e.Status == "Pending" || e.Status == "Submitting" || e.Status == "Unknown") {
 		return nil
 	}
+	// Financial refreshes must preserve concurrent notification receipts.
+	e.SMSPaid, e.SMSFailed = prior.SMSPaid, prior.SMSFailed
 	e.Updated = time.Now().UTC()
 	s.entries[e.Ref] = e
 	return s.save()
@@ -248,4 +252,30 @@ func (s *Store) Lookup(reference string) (Entry, bool) {
 	defer s.mu.Unlock()
 	entry, ok := s.entries[reference]
 	return entry, ok
+}
+
+// MarkSMS updates only delivery evidence; it never changes the financial result.
+func (s *Store) MarkSMS(ref, outcome, state string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.entries[ref]
+	if !ok || (state != "accepted" && state != "unknown") {
+		return errors.New("invalid SMS result")
+	}
+	switch outcome {
+	case "paid":
+		if r.Status != "Successful" || !r.Posted {
+			return errors.New("payment not posted")
+		}
+		r.SMSPaid = state
+	case "failed":
+		if r.Status != "Failed" || r.ProviderReference == "" {
+			return errors.New("failure not verified")
+		}
+		r.SMSFailed = state
+	default:
+		return errors.New("invalid SMS outcome")
+	}
+	s.entries[ref] = r
+	return s.save()
 }

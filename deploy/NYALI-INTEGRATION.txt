@@ -91,8 +91,12 @@ Pending partner dependencies and product limitations
   A real Nyali borrower with an outstanding loan is needed for a read-only handset
   journey. A new approved debit is needed separately to verify Nyali posting.
   Never silently fall back to a standalone provider charge when Nyali has no loan.
-- Result SMS notifications are not implemented in this adapter. Payment status is
-  available on USSD. Nyali/provider messaging is not assumed to provide our receipt.
+- Result SMS uses the existing LMS Zamtel provider via the private sidecar, enabled
+  explicitly by USSD_PAYMENT_RESULT_SMS_ENABLED=true and a required RFC3339
+  USSD_PAYMENT_RESULT_SMS_FROM cutoff. The payer receives a fixed paid/failed
+  message only after fresh matching Nyali evidence. Pending, unknown and successful
+  but unposted operations produce no message. Provider acceptance is not proof of
+  delivery to the handset. Payment status remains available on USSD.
 - The gateway journal records USSD-originated attempts; this is not a consolidated
   local Admin LMS collections dashboard. Nyali exposes token collections via
   /payments and remains responsible for provider reconciliation and posting.
@@ -148,3 +152,32 @@ without a Nyali customer account to see their own initiated payment receipts. It
 is not an account credential and is never used to open the borrower's private
 profile/history. Merely changing the payer does not grant receipt-history access
 to the new wallet owner. No real collection is used for deployment verification.
+
+Payment-result SMS (10 December 2026)
+USSD_PAYMENT_RESULT_SMS_ENABLED=true
+USSD_PAYMENT_RESULT_SMS_FROM=2026-12-10T00:00:00Z
+
+RunNotifications is independent from callback handling and financial reconciliation.
+It rechecks matching reference, loan, amount, payer, currency and terminal state
+against /payments before notifying. Successful also requires posted=true. Messages
+go only to the recorded payer and contain amount, outcome and short reference;
+no borrower name, NRC, account balance or provider brand is included.
+
+Private POST /v1/payment-result-sms uses the existing payments:ussd credential.
+Only fixed paid/failed templates are allowed. The sidecar reuses SmsSender/Zamtel,
+recording intent in the existing sms_messages table with a unique result key and
+payload hash before sending. Repeated calls return the original result; changed
+payloads conflict. Provider dry-run/missing configuration cannot claim acceptance.
+SMS audit metadata has source=ussd_nyali_payment_result and original transaction
+references. No new queue worker, financial table, provider keys or public route is
+introduced. The existing private sidecar must be restarted to refresh PHP opcache.
+
+The encrypted journal separately records SMSPaid/SMSFailed acceptance evidence.
+Payment refreshes preserve it. HTTP acknowledgement loss is retried using the same
+LMS dedupe key; an existing sent intent is never resent. A provider timeout or
+interrupted sending intent is marked unknown and requires operator review rather
+than an automatic resend (no established provider-side idempotency is available).
+Never reset SMS audit/journal state to force a retry. SMS rejection, timeout or
+storage failure cannot change the payment or ledger result. The configured cutoff
+allows today's existing verified terminal attempts but excludes old historical
+payments. Unknown/submitting/pending and unposted success never receive result SMS.

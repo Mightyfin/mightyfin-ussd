@@ -108,6 +108,18 @@ func run() error {
 		}); ok {
 			nyaliService.Fallback = fallback
 		}
+		if os.Getenv("USSD_PAYMENT_RESULT_SMS_ENABLED") == "true" {
+			from, e := time.Parse(time.RFC3339, os.Getenv("USSD_PAYMENT_RESULT_SMS_FROM"))
+			if e != nil {
+				return errors.New("payment SMS starting timestamp required")
+			}
+			key, e := keyFile(os.Getenv("USSD_PAYMENTS_KEY_FILE"))
+			if e != nil {
+				return e
+			}
+			nyaliService.Notifier = &ussdgateway.ResultSMSClient{PaymentClient: ussdgateway.PaymentClient{Key: key, HTTP: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
+			nyaliService.SMSFrom = from
+		}
 		handler.Payments = nyaliService
 	default:
 		return errors.New("unsupported repayment backend")
@@ -117,6 +129,9 @@ func run() error {
 	defer stop()
 	if nyaliService != nil {
 		go nyaliService.Run(ctx)
+		if nyaliService.Notifier != nil {
+			go nyaliService.RunNotifications(ctx)
+		}
 	}
 	go func() {
 		<-ctx.Done()

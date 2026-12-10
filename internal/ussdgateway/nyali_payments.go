@@ -33,6 +33,8 @@ type NyaliAPI interface {
 type NyaliPayments struct {
 	Client   NyaliAPI
 	Store    *nyali.Store
+	Notifier ResultNotifier
+	SMSFrom  time.Time
 	Fallback interface {
 		Welcome(context.Context, string) (string, error)
 	}
