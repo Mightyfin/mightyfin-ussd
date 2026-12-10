@@ -304,3 +304,23 @@ func TestSlowNyaliDoesNotBlockLoanEnquiry(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestNyaliMemberRemainingInstalment(t *testing.T) {
+	p, api, _, _ := newNyaliFixture(t)
+	// The partner can return group totals alongside member totals. The adapter
+	// must use only the selected member's outstanding and remaining instalment.
+	var response nyali.VerifyResponse
+	if err := json.Unmarshal([]byte(`{"ok":true,"clients":[{"client_id":3,"name":"Fixture Member","mobile":"0970000001","loans":[{"loan_id":42,"loan_type":"group","status":"disbursed","outstanding":{"total":3174.46,"arrears":0},"next_installment":{"total_due":3852.5,"remaining_due":3174.46},"group_outstanding":{"total":35535},"group_next_installment":{"total_due":43125,"remaining_due":35535}}]}]}`), &response); err != nil {
+		t.Fatal(err)
+	}
+	api.customer = response.Clients[0]
+	for _, tc := range []struct{ remaining, want string }{
+		{"3174.46", "3174.46"}, {"500", "500.00"}, {"0", ""}, {"99999", ""}, {"invalid", ""},
+	} {
+		api.customer.Loans[0].Next.RemainingDue = json.Number(tc.remaining)
+		loans, err := p.Loans(context.Background(), "260970000001", false)
+		if err != nil || len(loans) != 1 || loans[0].Outstanding != "3174.46" || loans[0].Due != tc.want {
+			t.Fatal(tc, loans, err)
+		}
+	}
+}

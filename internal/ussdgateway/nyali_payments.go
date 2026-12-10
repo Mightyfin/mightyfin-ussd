@@ -176,7 +176,14 @@ func (p *NyaliPayments) Loans(ctx context.Context, phone string, history bool) (
 					item.Due, item.DueLabel = a, "Due"
 				}
 			} else if l.Next != nil {
-				if a, e := nyali.Amount(l.Next.TotalDue.String()); e == nil {
+				instalment := l.Next.TotalDue.String()
+				// Nyali's remaining_due is the member's unpaid instalment;
+				// total_due can still contain the original scheduled amount.
+				// Explicit zero/invalid remaining_due must not revive total_due.
+				if l.Next.RemainingDue.String() != "" {
+					instalment = l.Next.RemainingDue.String()
+				}
+				if a, e := nyali.Amount(instalment); e == nil {
 					if due, _ := nyali.Cents(a); due <= totalCents {
 						item.Due, item.DueLabel = a, "Next"
 					}

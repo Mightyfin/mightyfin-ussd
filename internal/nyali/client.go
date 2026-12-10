@@ -26,8 +26,9 @@ type Outstanding struct {
 	Arrears json.Number `json:"arrears"`
 }
 type Installment struct {
-	DueDate  string      `json:"due_date"`
-	TotalDue json.Number `json:"total_due"`
+	DueDate      string      `json:"due_date"`
+	TotalDue     json.Number `json:"total_due"`
+	RemainingDue json.Number `json:"remaining_due"`
 }
 type Loan struct {
 	ID          int64        `json:"loan_id"`

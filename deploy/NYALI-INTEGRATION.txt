@@ -116,3 +116,11 @@ plus callback/FreeFlow/header/health checks. They create no leads and no debit.
 - Entering another payment number changes only the funding wallet. Borrower
   identity remains the network caller. The screen says mobile-money number to
   collect from; this is not account linking or arbitrary borrower lookup.
+
+Nyali member repayment fields (10 December 2026)
+Use next_installment.remaining_due when present, falling back to total_due only
+when remaining_due is absent. Zero or malformed remaining_due never revives the
+original scheduled amount. Arrears still take display priority when valid. Values
+above the member outstanding balance are not displayed as payable instalments.
+Group aggregate fields are deliberately ignored: the member loan_id, outstanding
+and remaining_due control the selected repayment. No group-wide charge is inferred.
