@@ -117,7 +117,7 @@ func (p *NyaliPayments) notifyPaymentResults(ctx context.Context) {
 				log.Printf("Nyali SMS evidence persistence requires review")
 				return
 			}
-			log.Printf("Nyali result SMS: outcome=%s delivery=%s", outcome, state)
+			log.Printf("Nyali result SMS: ref=%s outcome=%s delivery=%s", r.ShortRef(), outcome, state)
 		}
 	}
 }

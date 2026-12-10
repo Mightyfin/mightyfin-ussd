@@ -52,7 +52,7 @@ readiness, not proof of provider funding, network prompt or successful debit.
 Before any provider call, persist a stable USSD-<64 hex> external_reference plus
 loan, amount, borrower hash, initiating caller hash and payer. Duplicate commands return the same operation.
 Any unresolved operation blocks a fresh collection for that loan. Unknown outcomes
-stay reserved after timeout/restart; no background collection POST is performed.
+stay reserved after timeout/restart; status polling never resubmits a collection.
 A definitively rejected request may be tried again through a new customer session.
 A retry of the same reference returns the original operation even after the loan
 settles. Conflicting payloads are rejected. A provider pause blocks new attempts.
@@ -202,3 +202,20 @@ The active result SMS adds notification date/time in Zambia time (CAT, UTC+2),
 generated when the SMS intent is first saved. Audit metadata retains ISO timestamp
 and Africa/Lusaka zone. This does not claim an exact provider payment/failure time.
 It does not alter payment result evidence, dedupe keys, or resend old messages.
+
+USSD-to-wallet session handover (10 December 2026)
+Production Hobbiton confirmations now save an encrypted dispatch intent and return
+HTTP 200, FreeFlow FB and a short "Payment request saved" message before calling
+Nyali collections. The response has an explicit Content-Length and is flushed.
+Only after that flush is the saved command released, with a two-second handover
+gap. A separate worker performs the provider call outside the handset callback
+budget. This mitigates overlapping USSD/payment sessions; the network still needs
+to confirm handset closure behaviour in a real test.
+Dispatch is claimed durably before calling the provider. A claimed call is never
+automatically repeated after restart or timeout. Explicit retries reuse the same
+reference. Never-submitted saved commands survive restart, but expire after three
+minutes rather than starting an unexpected late charge. Retry queue expiry leaves
+the original financial outcome unchanged. Reconciliation and receipt rules remain
+unchanged. Existing unresolved payments are not converted into queued commands.
+Safe callback logs include an opaque session trace and elapsed milliseconds;
+dispatch and SMS logs include a shortened operation reference, never entered input.

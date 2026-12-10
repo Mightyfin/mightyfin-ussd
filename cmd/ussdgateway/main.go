@@ -120,6 +120,7 @@ func run() error {
 			nyaliService.Notifier = &ussdgateway.ResultSMSClient{PaymentClient: ussdgateway.PaymentClient{Key: key, HTTP: &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}}
 			nyaliService.SMSFrom = from
 		}
+		nyaliService.DeferCollections = true
 		handler.Payments = nyaliService
 	default:
 		return errors.New("unsupported repayment backend")
@@ -128,7 +129,11 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if nyaliService != nil {
+		if err := nyaliService.Store.RecoverDispatch(time.Now()); err != nil {
+			return err
+		}
 		go nyaliService.Run(ctx)
+		go nyaliService.RunDispatch(ctx)
 		if nyaliService.Notifier != nil {
 			go nyaliService.RunNotifications(ctx)
 		}

@@ -33,6 +33,10 @@ type Entry struct {
 	SMSPaid           string    `json:"sms_paid,omitempty"`
 	SMSFailed         string    `json:"sms_failed,omitempty"`
 	RetryKeys         []string  `json:"retry_keys,omitempty"`
+	DispatchState     string    `json:"dispatch_state,omitempty"`
+	DispatchAfter     time.Time `json:"dispatch_after,omitempty"`
+	DispatchExpires   time.Time `json:"dispatch_expires,omitempty"`
+	DispatchRetry     bool      `json:"dispatch_retry,omitempty"`
 }
 
 func (e Entry) Open() bool { return e.Status != "Failed" && !(e.Status == "Successful" && e.Posted) }
@@ -224,6 +228,8 @@ func (s *Store) Update(e Entry) error {
 	// Financial refreshes must preserve concurrent notification receipts.
 	e.SMSPaid, e.SMSFailed = prior.SMSPaid, prior.SMSFailed
 	e.RetryKeys = prior.RetryKeys
+	e.DispatchState, e.DispatchAfter, e.DispatchRetry = prior.DispatchState, prior.DispatchAfter, prior.DispatchRetry
+	e.DispatchExpires = prior.DispatchExpires
 	e.Updated = time.Now().UTC()
 	s.entries[e.Ref] = e
 	return s.save()

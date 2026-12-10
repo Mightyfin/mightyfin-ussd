@@ -31,11 +31,12 @@ type NyaliAPI interface {
 	Payments(context.Context, string) (nyali.Payments, error)
 }
 type NyaliPayments struct {
-	Client   NyaliAPI
-	Store    *nyali.Store
-	Notifier ResultNotifier
-	SMSFrom  time.Time
-	Fallback interface {
+	Client           NyaliAPI
+	Store            *nyali.Store
+	Notifier         ResultNotifier
+	SMSFrom          time.Time
+	DeferCollections bool
+	Fallback         interface {
 		Welcome(context.Context, string) (string, error)
 	}
 	disabledUntil atomic.Int64
@@ -328,7 +329,12 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 	if !found {
 		return "balance_changed", nil
 	}
-	r, fresh, e := p.Store.Reserve(nyali.Entry{Ref: "USSD-" + key, BorrowerHash: nyali.Caller(canonical), InitiatorHash: nyali.Caller(initiator), ClientID: c.ID, LoanID: id, Payer: payer, Amount: a})
+	intent := nyali.Entry{Ref: "USSD-" + key, BorrowerHash: nyali.Caller(canonical), InitiatorHash: nyali.Caller(initiator), ClientID: c.ID, LoanID: id, Payer: payer, Amount: a}
+	if p.deferCollection(ctx) {
+		intent.DispatchState = "waiting_response"
+		intent.DispatchExpires = time.Now().Add(3 * time.Minute)
+	}
+	r, fresh, e := p.Store.Reserve(intent)
 	if e != nil {
 		return "unavailable", nil
 	}
@@ -337,6 +343,10 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 		// blocked by an unresolved operation on this loan, even if the caller
 		// changes the amount or paying wallet. No new prompt was requested.
 		return "existing_pending", nil
+	}
+	if p.deferCollection(ctx) {
+		p.releaseAfterResponse(ctx, r.Ref)
+		return "queued", nil
 	}
 	result, e := p.Client.Collect(ctx, id, payer, a, r.Ref)
 	if e != nil {
@@ -483,8 +493,8 @@ func (p *NyaliPayments) Reference(phone string, id int64) string {
 	return r.ShortRef()
 }
 
-// Run batches status reads per day, leaving all unknown outcomes reserved. No
-// background collection POST is performed, including after process restarts.
+// Run batches status reads per day, leaving all unknown outcomes reserved.
+// Reconciliation never initiates or repeats a collection.
 func (p *NyaliPayments) Run(ctx context.Context) {
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
@@ -557,6 +567,13 @@ func (p *NyaliPayments) retryExisting(ctx context.Context, r nyali.Entry, refres
 	}
 	if !p.Ready(ctx) || r.ErrorCode == "PROVIDER_DETAILS_MISMATCH" || r.ErrorCode == "PROVIDER_STATUS_CONFLICT" {
 		return "retry_processing", nil
+	}
+	if p.deferCollection(ctx) {
+		if queued, err := p.Store.QueueDispatch(r.Ref); err != nil || !queued {
+			return "retry_processing", nil
+		}
+		p.releaseAfterResponse(ctx, r.Ref)
+		return "retry_queued", nil
 	}
 	result, err := p.Client.Collect(ctx, r.LoanID, r.Payer, r.Amount, r.Ref)
 	if err != nil {

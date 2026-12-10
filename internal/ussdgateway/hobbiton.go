@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -108,6 +109,13 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	binding := sha256.Sum256([]byte(phone))
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	ctx = nyaliRequestContext(ctx)
+	after := &collectionResponseHooks{}
+	ctx = context.WithValue(ctx, collectionResponseKey{}, after)
+	started := time.Now()
+	trace := sha256.Sum256([]byte(id))
+	defer func() {
+		log.Printf("Hobbiton completed: trace=%x elapsed_ms=%d", trace[:6], time.Since(started).Milliseconds())
+	}()
 	defer cancel()
 	s.mu.Lock()
 	if s.sessions == nil {
@@ -195,10 +203,20 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	current.hobbyBorrowerPhone = next.hobbyBorrowerPhone
 	// Correlate handset stages without recording the caller, entered number,
 	// session identifier, free-text input, balance or authentication secrets.
-	log.Printf("Hobbiton journey: stage=%s outcome=%s", next.last, hobbitonOutcome(response))
+	log.Printf("Hobbiton journey: trace=%x stage=%s outcome=%s", trace[:6], next.last, hobbitonOutcome(response))
 	current.ended = strings.HasPrefix(response, "END ")
 	current.responses = map[string]string{fingerprint: response}
 	hobbitonOutput(w, 200, response)
+	if len(after.release) > 0 {
+		// Flush FB before permitting the provider to open its mobile-money session.
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			log.Printf("Hobbiton payment close response unconfirmed; dispatch held for recovery")
+			return
+		}
+		for _, release := range after.release {
+			release()
+		}
+	}
 }
 
 // Hobbiton renders the body verbatim. Keep control markers in internal session
@@ -219,6 +237,7 @@ func hobbitonOutput(w http.ResponseWriter, status int, text string) {
 	}
 	log.Printf("Hobbiton response: status=%d screen=%s terminal=%t", status, screen, strings.HasPrefix(text, "END "))
 	text = strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")
+	w.Header().Set("Content-Length", strconv.Itoa(len(text)))
 	output(w, status, text)
 }
 
@@ -244,6 +263,10 @@ func hobbitonOutcome(text string) string {
 		return "payment_amount"
 	case strings.Contains(text, "Pay ZMW"):
 		return "payment_confirmation"
+	case strings.Contains(text, "Payment request saved"):
+		return "payment_queued_after_close"
+	case strings.Contains(text, "Your original payment request will be retried"):
+		return "payment_retry_queued_after_close"
 	case strings.Contains(text, "Payment request retried"):
 		return "payment_retry_pending"
 	case strings.Contains(text, "Your original payment is being checked"):

@@ -82,9 +82,12 @@ The selected loan is explicit, not reassigned using the allocation endpoint.
 Nyali initiates mobile money and posts the repayment in its own LMS. This gateway
 never also posts the same repayment into the local Admin LMS ledger. Borrower and payer numbers remain separate: the borrower identifies the selected
 loan, while the payer identifies only the funding wallet.
-After acceptance:
-  Please wait for the payment prompt.
-  Ref USSD-...
+After acceptance (production Nyali backend):
+  Payment request saved. Please wait for the payment prompt after this screen closes.
+USSD returns HTTP 200 with FB and Content-Length, flushes the response, then releases
+the saved command to a durable dispatcher with a two-second session handover gap.
+The dispatcher uses the saved external_reference; a claimed/uncertain call is not
+automatically repeated. Never-submitted queued commands expire after three minutes.
 USSD closes with FB. Wallet PIN is entered only in the trusted mobile-money prompt;
 no provider brand or wallet PIN field is shown by this application. Pending, Unknown
 and Submitting block a separate charge for the loan across sessions/restarts.

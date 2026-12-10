@@ -176,6 +176,12 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 	if err != nil {
 		return "END Payment request is processing. Check payment status before retrying."
 	}
+	if status == "queued" {
+		return "END Payment request saved. Please wait for the payment prompt after this screen closes."
+	}
+	if status == "retry_queued" {
+		return "END Your original payment request will be retried after this screen closes. Check your wallet or payment status."
+	}
 	if status == "retry_pending" {
 		return "END Payment request retried using its original reference. Check your wallet or payment status."
 	}
