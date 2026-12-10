@@ -51,8 +51,9 @@ readiness, not proof of provider funding, network prompt or successful debit.
 
 Before any provider call, persist a stable USSD-<64 hex> external_reference plus
 loan, amount, borrower hash, initiating caller hash and payer. Duplicate commands return the same operation.
-Any unresolved operation blocks a fresh collection for that loan. Unknown outcomes
-stay reserved after timeout/restart; status polling never resubmits a collection.
+A new explicit confirmation is permitted even if this loan has pending or unknown
+attempts. Each uses a distinct reference. Unknown outcomes retain their own records
+after timeout/restart; status polling never resubmits a collection.
 A definitively rejected request may be tried again through a new customer session.
 A retry of the same reference returns the original operation even after the loan
 settles. Conflicting payloads are rejected. A provider pause blocks new attempts.
@@ -142,8 +143,8 @@ payer both start as caller. Changing either phone never silently changes the oth
 A new enquiry remains attached to caller, not the borrower from a previous payment.
 The final selected loan is reverified against the selected borrower before POST;
 Nyali receives that loan ID plus the independent payer MSISDN. Durable keys include
-all three identities and the amount; unresolved operations block another charge
-for the loan even when initiated from a different caller. Original POST/local-LMS
+all three identities, session and amount. Every new explicit confirmation may
+start a separate attempt, including from a different caller. Original POST/local-LMS
 keys remain unchanged for compatibility. The old local-LMS mode retains its prior
 caller-only lookup until it separately supports this flow.
 
@@ -182,20 +183,19 @@ storage failure cannot change the payment or ledger result. The configured cutof
 allows today's existing verified terminal attempts but excludes old historical
 payments. Unknown/submitting/pending and unposted success never receive result SMS.
 
-Explicit payment retries (10 December 2026)
-On explicit confirmation, refresh the original payment status. A verified failure
-allows a fresh attempt. An unresolved payment with the same initiator, borrower,
-loan, amount and paying wallet is resubmitted with its original external_reference.
-Nyali guarantees this returns the original payment without a second charge; it
-does not guarantee another handset prompt. The screen says the original request
-was retried and directs the customer to wallet/payment status.
-New channel keys are durably bound to the original operation before resubmission.
-Those bindings survive completion and process restarts. A repeat-request HTTP
-failure cannot mark the original operation failed. Provider-reference conflicts
-remain unresolved and require review. Changed amount or paying wallet remains
-blocked while the original outcome is uncertain; resolve it with external Nyali
-rather than deleting the journal. Status polling never resubmits collections.
-Journey logs distinguish retry_pending, retry_unresolved and existing pending.
+New confirmed attempts and callback retries (10 December 2026)
+Per the business instruction, an earlier Pending, Submitting or Unknown operation
+must not suppress a new explicit customer payment confirmation. New sessions and
+confirmations use distinct external_reference values, including when amount and
+payer match an earlier request. Nyali and the payment provider decide acceptance.
+The selected borrower/loan and current balance are still checked, and the payer
+and amount must be shown before final consent. A new accepted attempt may create
+another wallet prompt; approving multiple prompts can result in multiple payments.
+Repeated delivery of the same confirmation keeps its original reference. The
+journal atomically reserves per reference, rejects changed payloads for that key,
+and retains legacy retry aliases across restarts. An uncertain request is never
+automatically converted into a fresh attempt. Reconciliation and SMS track each
+operation independently. Never delete an earlier payment to permit a new one.
 
 SMS notification timestamps
 The active result SMS adds notification date/time in Zambia time (CAT, UTC+2),

@@ -68,7 +68,7 @@ func TestDeferredRetryPreservesOriginalReferenceAndFinancialOutcome(t *testing.T
 		p.DeferCollections = true
 		hooks := &collectionResponseHooks{}
 		ctx := context.WithValue(context.Background(), collectionResponseKey{}, hooks)
-		status, err := p.CollectFor(ctx, "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("b", 64))
+		status, err := p.CollectFor(ctx, "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("a", 64))
 		if err != nil || status != "retry_queued" || api.calls != 1 || len(hooks.release) != 1 {
 			t.Fatal(status, err, api.calls)
 		}
@@ -105,5 +105,41 @@ func TestDeferredUncertainSubmissionIsNotAutomaticallyRepeated(t *testing.T) {
 	r, _ = p.Store.Lookup(r.Ref)
 	if api.calls != 1 || r.Status != "Unknown" || r.DispatchState != "" {
 		t.Fatal(api.calls, r.Status, r.DispatchState)
+	}
+}
+
+func TestNewDeferredConfirmationIsNotBlockedByEarlierOutcome(t *testing.T) {
+	for _, priorStatus := range []string{"Pending", "Unknown"} {
+		for _, changePayer := range []bool{false, true} {
+			p, api, _, _ := newNyaliFixture(t)
+			api.status = priorStatus
+			p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("a", 64))
+			p.DeferCollections = true
+			hooks := &collectionResponseHooks{}
+			ctx := context.WithValue(context.Background(), collectionResponseKey{}, hooks)
+			payer := "260970000002"
+			if changePayer {
+				payer = "260970000004"
+			}
+			status, err := p.CollectFor(ctx, "260970000003", "260970000001", payer, 42, "20", strings.Repeat("b", 64))
+			if err != nil || status != "queued" || api.calls != 1 || len(hooks.release) != 1 || len(p.Store.Snapshot()) != 2 {
+				t.Fatal(priorStatus, changePayer, status, err, api.calls)
+			}
+			hooks.release[0]()
+			r, _ := p.Store.Lookup("USSD-" + strings.Repeat("b", 64))
+			api.status = "Pending"
+			p.dispatchNext(context.Background(), r.DispatchAfter)
+			if api.calls != 2 || api.collectRefs[0] == api.collectRefs[1] || api.lastPayer != payer {
+				t.Fatal("new payment did not reach provider", api.collectRefs, api.lastPayer)
+			}
+			old, _ := p.Store.Lookup("USSD-" + strings.Repeat("a", 64))
+			if old.Status != priorStatus {
+				t.Fatal("old outcome changed", old.Status)
+			}
+			p.dispatchNext(context.Background(), r.DispatchAfter.Add(time.Minute))
+			if api.calls != 2 {
+				t.Fatal("dispatcher repeated payment")
+			}
+		}
 	}
 }

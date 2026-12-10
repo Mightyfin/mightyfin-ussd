@@ -125,7 +125,7 @@ func TestNyaliRestartUnknownAndNoNewReference(t *testing.T) {
 	}
 	defer store.Close()
 	p.Store = store
-	for _, ref := range []string{original, strings.Repeat("b", 64)} {
+	for _, ref := range []string{original, original} {
 		p.CollectFrom(context.Background(), "260970000001", "260970000002", 42, "25", ref)
 	}
 	if api.calls != 3 {
@@ -426,16 +426,16 @@ func TestBorrowerPayerNavigationClearsStaleChoices(t *testing.T) {
 	}
 }
 
-func TestOnBehalfReceiptSurvivesRestartAndOtherCallerCannotDuplicate(t *testing.T) {
+func TestOnBehalfIndependentAttemptsAndReceiptIsolation(t *testing.T) {
 	p, api, key, path := newNyaliFixture(t)
 	original := strings.Repeat("d", 64)
 	status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
 	if err != nil || status != "pending" {
 		t.Fatal(status, err)
 	}
-	// A second initiator cannot create another prompt for the same unresolved loan.
+	// A second initiator can explicitly fund a new attempt on the same loan.
 	status, err = p.CollectFor(context.Background(), "260970000004", "260970000001", "260970000004", 42, "30", strings.Repeat("e", 64))
-	if err != nil || status != "existing_pending" || api.calls != 1 {
+	if err != nil || status != "pending" || api.calls != 2 {
 		t.Fatal(status, err, api.calls)
 	}
 	p.Store.Close()
@@ -450,36 +450,36 @@ func TestOnBehalfReceiptSurvivesRestartAndOtherCallerCannotDuplicate(t *testing.
 	if err != nil || len(loans) != 1 || loans[0].ID != 42 {
 		t.Fatal("initiator receipt lost after restart", loans, err)
 	}
-	if _, err = p.Status(context.Background(), "260970000004", 42); err == nil {
-		t.Fatal("blocked initiator gained another caller's receipt")
+	if _, err = p.Status(context.Background(), "260970000005", 42); err == nil {
+		t.Fatal("unrelated caller gained another caller's receipt")
 	}
 	if _, err = p.Status(context.Background(), "260970000002", 42); err == nil {
 		t.Fatal("payer wallet gained borrower access")
 	}
-	if api.calls != 1 {
+	if api.calls != 2 {
 		t.Fatal("receipt lookup initiated another payment")
 	}
 }
 
-func TestDifferentPayerPendingLoanDoesNotPromiseAnotherPrompt(t *testing.T) {
+func TestDifferentPayerCanConfirmNewPaymentWhileEarlierAttemptPending(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	// A real unresolved attempt exists for this loan from a different wallet.
 	p.CollectFor(context.Background(), "260970000001", "260970000001", "260970000002", 42, "20", strings.Repeat("d", 64))
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for _, step := range []struct{ input, kind, want string }{
 		{"29", "1", "Welcome"}, {"1", "2", "Borrower number"}, {"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"},
-		{"25", "2", "Payment number +260970000001"}, {"1", "2", "2 Confirm payment"}, {"2", "2", "Use the same amount and paying number to retry"},
+		{"25", "2", "Payment number +260970000001"}, {"1", "2", "2 Confirm payment"}, {"2", "2", "Please wait for the payment prompt"},
 	} {
 		w := hobby(s, "pending-other-wallet", "0970000001", step.input, step.kind)
 		if w.Code != 200 || !strings.Contains(w.Body.String(), step.want) || phoneUnits(w.Body.String()) > 160 {
 			t.Fatal(step, w.Code, w.Body.String())
 		}
 		if step.input == "2" && w.Header().Get("FreeFlow") != "FB" {
-			t.Fatal("blocked attempt did not close", w.Body.String())
+			t.Fatal("confirmed attempt did not close", w.Body.String())
 		}
 	}
-	if api.calls != 1 || api.lastPayer != "260970000002" {
-		t.Fatal("pending guard charged another wallet", api.calls, api.lastPayer)
+	if api.calls != 2 || api.lastPayer != "260970000001" || api.collectRefs[0] == api.collectRefs[1] {
+		t.Fatal("new wallet payment was blocked", api.calls, api.lastPayer)
 	}
 	if got := hobbitonOutcome("END A payment is already pending for this loan. No new prompt was sent."); got != "existing_payment_pending" {
 		t.Fatal(got)
@@ -490,13 +490,13 @@ func TestExplicitRetryUsesOriginalReferenceAndProviderResult(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	original := strings.Repeat("a", 64)
 	p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
-	status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("b", 64))
+	status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
 	if err != nil || status != "retry_pending" || api.calls != 2 || api.collectRefs[0] != api.collectRefs[1] || len(p.Store.Snapshot()) != 1 {
 		t.Fatal(status, err, api.collectRefs)
 	}
 	// A failed HTTP repeat does not change the original financial status.
 	api.err = &nyali.APIError{Status: 422, Uncertain: false}
-	status, err = p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("c", 64))
+	status, err = p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
 	record, _ := p.Store.Lookup("USSD-" + original)
 	if err != nil || status != "retry_processing" || record.Status != "Pending" {
 		t.Fatal(status, err, record.Status)
@@ -509,6 +509,9 @@ func TestVerifiedFailureUnblocksNewPayingWallet(t *testing.T) {
 	p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
 	old := p.Store.Snapshot()[0]
 	api.listed = []nyali.Payment{{Reference: old.ProviderReference, External: old.Ref, LoanID: 42, MSISDN: old.Payer, Amount: "20.00", Currency: "ZMW", Status: "Failed"}}
+	if err := p.reconcile(context.Background(), old.Created.In(nyaliZone).Format("2006-01-02")); err != nil {
+		t.Fatal(err)
+	}
 	status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000004", 42, "25", strings.Repeat("b", 64))
 	if err != nil || status != "pending" || api.calls != 2 || api.lastPayer != "260970000004" || api.collectRefs[0] == api.collectRefs[1] {
 		t.Fatal(status, err, api.collectRefs)
@@ -519,19 +522,24 @@ func TestVerifiedFailureUnblocksNewPayingWallet(t *testing.T) {
 	}
 }
 
-func TestRetryAfterVerifiedSuccessDoesNotStartAdditionalPayment(t *testing.T) {
-	for _, same := range []bool{false, true} {
+func TestNewConfirmedAttemptChecksCurrentLoanBalance(t *testing.T) {
+	for _, settled := range []bool{false, true} {
 		p, api, _, _ := newNyaliFixture(t)
 		p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("a", 64))
 		old := p.Store.Snapshot()[0]
-		api.listed = []nyali.Payment{{Reference: old.ProviderReference, External: old.Ref, LoanID: 42, MSISDN: old.Payer, Amount: "20.00", Currency: "ZMW", Status: "Successful", Posted: true}}
-		payer, amount, want := "260970000004", "25", "previous_payment_received"
-		if same {
-			payer, amount, want = "260970000002", "20", "completed"
+		old.Status = "Successful"
+		old.Posted = true
+		if err := p.Store.Update(old); err != nil {
+			t.Fatal(err)
 		}
-		status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", payer, 42, amount, strings.Repeat("b", 64))
-		if err != nil || status != want || api.calls != 1 {
-			t.Fatal(status, err, api.calls)
+		want, calls := "pending", 2
+		if settled {
+			api.customer.Loans[0].Outstanding.Total = "0"
+			want, calls = "balance_changed", 1
+		}
+		status, err := p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", strings.Repeat("b", 64))
+		if err != nil || status != want || api.calls != calls {
+			t.Fatal(settled, status, err, api.calls)
 		}
 	}
 }
@@ -540,7 +548,9 @@ func TestRetryAliasSurvivesCompletionAndRestart(t *testing.T) {
 	p, api, key, path := newNyaliFixture(t)
 	original, retry := strings.Repeat("a", 64), strings.Repeat("b", 64)
 	p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", original)
-	p.CollectFor(context.Background(), "260970000003", "260970000001", "260970000002", 42, "20", retry)
+	if err := p.Store.BindRetry("USSD-"+original, "USSD-"+retry); err != nil {
+		t.Fatal(err)
+	}
 	old, _ := p.Store.Lookup("USSD-" + original)
 	old.Status = "Successful"
 	old.Posted = true
@@ -561,7 +571,7 @@ func TestRetryAliasSurvivesCompletionAndRestart(t *testing.T) {
 	}
 }
 
-func TestHandsetRetryAcrossSessionsReusesPayment(t *testing.T) {
+func TestNewHandsetConfirmationAcrossSessionsStartsIndependentAttempt(t *testing.T) {
 	p, api, _, _ := newNyaliFixture(t)
 	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
 	for attempt, session := range []string{"first-payment", "retry-payment"} {
@@ -575,15 +585,13 @@ func TestHandsetRetryAcrossSessionsReusesPayment(t *testing.T) {
 			}
 		}
 		want := "Please wait for the payment prompt"
-		if attempt == 1 {
-			want = "Payment request retried using its original reference"
-		}
+
 		w := hobby(s, session, "0970000001", "2", "2")
 		if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), want) || phoneUnits(w.Body.String()) > 160 {
 			t.Fatal(attempt, w.Code, w.Body.String())
 		}
 	}
-	if api.calls != 2 || api.collectRefs[0] != api.collectRefs[1] || len(p.Store.Snapshot()) != 1 {
-		t.Fatal("handset retry created separate payment", api.collectRefs)
+	if api.calls != 2 || api.collectRefs[0] == api.collectRefs[1] || len(p.Store.Snapshot()) != 2 {
+		t.Fatal("new handset confirmation was suppressed", api.collectRefs)
 	}
 }

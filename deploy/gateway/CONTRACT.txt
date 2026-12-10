@@ -89,14 +89,13 @@ the saved command to a durable dispatcher with a two-second session handover gap
 The dispatcher uses the saved external_reference; a claimed/uncertain call is not
 automatically repeated. Never-submitted queued commands expire after three minutes.
 USSD closes with FB. Wallet PIN is entered only in the trusted mobile-money prompt;
-no provider brand or wallet PIN field is shown by this application. Pending, Unknown
-and Submitting block a separate charge for the loan across sessions/restarts.
-Explicit retries with the same caller, borrower, loan, amount and payer reuse the
-original reference; durable aliases prevent a later replay becoming a fresh charge.
-A verified failure permits a new attempt. A retry does not guarantee a new wallet
-prompt. Changing the amount or payer requires resolving the earlier outcome. Only
-Successful plus posted=true is completed. Successful/unposted is account update
-pending. Status reads/reconciliation never initiate a fresh collection.
+no provider brand or wallet PIN field is shown by this application. A new explicit
+confirmation creates its own payment reference even when this loan has Pending,
+Unknown or Submitting attempts. This applies to both the same and changed payer.
+Repeated delivery of the exact same confirmation keeps its original reference.
+Current loan ownership, amount and balance checks remain. Multiple approved wallet
+prompts can produce multiple payments. Only Successful plus posted=true is completed;
+Successful/unposted is account update pending. Status polling never starts a charge.
 See ../NYALI-INTEGRATION.txt for deployment, rate limits and remaining contract gaps.
 
 Session controls: five-minute in-memory session; caller, protocol and authorization
@@ -104,9 +103,9 @@ context are bound. Re-entry is a new session; saved lead data and LMS financial
 records persist. Initial/terminal duplicates replay. Active repeated digits can
 represent a real next answer (1 then 1); without a gateway sequence ID, all network
 retries cannot be distinguished from new answers. Financial confirmation differs
-from a repeated one-digit amount; stable financial keys and unresolved-collection guards
-prevent duplicate prompts/postings. Keys include initiator, borrower, loan, amount and funding phone. A timeout after initiation is processing, not proof of failure. Do not clear
-pending records or create another attempt to work around uncertainty.
+from a repeated one-digit amount; stable financial keys
+prevent duplicate submission of the same confirmation. Keys include initiator, borrower, loan, amount and funding phone. A timeout after initiation is processing, not proof of failure. Do not clear
+pending records. A fresh attempt requires a new explicit customer confirmation.
 
 Private local LMS endpoints, loopback 28094 (payment routes are retained for the
 local-lms backend; the active Nyali backend uses only lead routes and greeting fallback):
@@ -245,7 +244,8 @@ Sessions, retries and timing:
   initiation timeouts instead return a processing message: an external request may
   already exist. Check payment status before starting another request. The durable
   LMS idempotency key protects an identical confirmation, including after timeout.
-  Another unresolved collection on the same loan blocks a fresh payment prompt.
+  On the active Nyali backend, an unresolved collection does not block a new
+  explicitly confirmed attempt. Provider acceptance and settlement remain separate.
   Propose an operator timeout of at least
   8 seconds, subject to the operator's actual network budget.
 - No request bodies, numbers, customer tokens or operator keys are logged by this

@@ -189,11 +189,6 @@ func (s *Store) Reserve(want Entry) (Entry, bool, error) {
 		}
 		return old, false, nil
 	}
-	for _, old := range s.entries {
-		if old.LoanID == want.LoanID && old.Open() {
-			return old, false, nil
-		}
-	}
 	if len(s.entries) >= 50000 {
 		return Entry{}, false, errors.New("Nyali journal capacity reached")
 	}

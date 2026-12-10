@@ -276,37 +276,9 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 		}
 		return nyaliStatus(old), nil
 	}
-	// Refresh the original operation before deciding whether another attempt is
-	// allowed. A stale local pending flag must not block a verified failed leg.
-	for _, old := range p.Store.Snapshot() {
-		if old.LoanID != id || !old.Open() {
-			continue
-		}
-		if err := p.reconcile(ctx, old.Created.In(nyaliZone).Format("2006-01-02")); err != nil {
-			return "retry_processing", nil
-		}
-		old, _ = p.Store.Lookup(old.Ref)
-		if old.Status == "Failed" {
-			break
-		}
-		same := old.BorrowerHash == nyali.Caller(canonical) && old.ClientID == c.ID && old.Payer == payer && old.Amount == a && (old.InitiatorHash == "" || old.InitiatorHash == nyali.Caller(initiator))
-		if old.Status == "Successful" {
-			if same {
-				if err := p.Store.BindRetry(old.Ref, "USSD-"+key); err != nil {
-					return "retry_processing", nil
-				}
-				return nyaliStatus(old), nil
-			}
-			return "previous_payment_received", nil
-		}
-		if same {
-			if err := p.Store.BindRetry(old.Ref, "USSD-"+key); err != nil {
-				return "retry_processing", nil
-			}
-			return p.retryExisting(ctx, old, false)
-		}
-		return "existing_pending", nil
-	}
+	// Every new explicit confirmation has its own request key. Earlier pending
+	// attempts do not suppress a new customer-authorised collection; Nyali remains
+	// authoritative for loan/payability checks and provider acceptance.
 	if !p.Ready(ctx) {
 		return "unavailable", nil
 	}
@@ -339,10 +311,8 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 		return "unavailable", nil
 	}
 	if !fresh {
-		// An exact-reference replay was handled above. A different request is
-		// blocked by an unresolved operation on this loan, even if the caller
-		// changes the amount or paying wallet. No new prompt was requested.
-		return "existing_pending", nil
+		// A concurrent delivery of this exact confirmation reserved it first.
+		return nyaliStatus(r), nil
 	}
 	if p.deferCollection(ctx) {
 		p.releaseAfterResponse(ctx, r.Ref)

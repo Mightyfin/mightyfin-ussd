@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestJournalDurabilityIsolationAndPendingGuard(t *testing.T) {
+func TestJournalDurabilityIsolationAndIndependentAttempts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "payments.enc")
 	key := bytes.Repeat([]byte{7}, 32)
 	s, e := OpenStore(path, key)
@@ -49,8 +49,8 @@ func TestJournalDurabilityIsolationAndPendingGuard(t *testing.T) {
 	changed = want
 	changed.Ref = "USSD-" + strings.Repeat("b", 64)
 	r, fresh, e = s.Reserve(changed)
-	if e != nil || fresh || r.Ref != want.Ref {
-		t.Fatal("pending duplicate allowed", e)
+	if e != nil || !fresh || r.Ref != changed.Ref {
+		t.Fatal("new confirmed attempt was blocked", e)
 	}
 	r.Status = "Successful"
 	r.Posted = true
@@ -77,7 +77,7 @@ func TestConcurrentJournalReservations(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	freshCount := 0
-	for _, key := range []string{"a", "b"} {
+	for _, key := range []string{"a", "a", "b", "b"} {
 		wg.Add(1)
 		go func(k string) {
 			defer wg.Done()
@@ -93,7 +93,7 @@ func TestConcurrentJournalReservations(t *testing.T) {
 		}(key)
 	}
 	wg.Wait()
-	if freshCount != 1 {
+	if freshCount != 2 {
 		t.Fatal(freshCount)
 	}
 }
