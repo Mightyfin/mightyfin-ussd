@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "version": "2026-12-10.1",
+  "version": "2026-12-10.2",
   "brand": "MightyFin",
   "language": "en",
   "automatic_payment_sms_policy": "Only verified failed or successful-and-posted results. No pending or unknown messages.",
@@ -29,6 +29,11 @@
       "type": "otp",
       "max_length": 6,
       "example": "123456"
+    },
+    "notification_at": {
+      "type": "datetime",
+      "max_length": 16,
+      "example": "10/12/2026 11:30"
     }
   },
   "templates": [
@@ -36,7 +41,7 @@
       "key": "payment.paid",
       "category": "Payments",
       "activation": "live",
-      "body": "MightyFin: Payment of K{amount} received and recorded. Ref {reference}. Thank you.",
+      "body": "MightyFin: Payment of K{amount} received and recorded. Ref {reference}. Thank you. {notification_at} CAT.",
       "event": "Nyali Successful AND posted=true",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -49,7 +54,7 @@
       "key": "payment.failed",
       "category": "Payments",
       "activation": "live",
-      "body": "MightyFin: Payment of K{amount} was not completed. Ref {reference}. If your wallet was debited, contact support before paying again.",
+      "body": "MightyFin: K{amount} payment was not completed. Ref {reference}. If debited, contact support before retrying. {notification_at} CAT.",
       "event": "Nyali Failed AND posted=false",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -61,7 +66,7 @@
       "key": "payment.failed_balance",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} payment failed due to insufficient wallet funds. Ref {reference}. If debited, contact support.",
+      "body": "MightyFin: K{amount} payment failed due to insufficient wallet funds. Ref {reference}. If debited, contact support. {notification_at} CAT.",
       "event": "Verified provider insufficient-funds code",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -72,7 +77,7 @@
       "key": "payment.failed_limit",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} payment failed because a wallet limit was reached. Ref {reference}. Contact your wallet provider.",
+      "body": "MightyFin: K{amount} payment failed: wallet limit reached. Ref {reference}. Contact your wallet provider. {notification_at} CAT.",
       "event": "Verified provider limit code",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -83,7 +88,7 @@
       "key": "payment.failed_declined",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} payment was declined. Ref {reference}. Check payment status before trying again.",
+      "body": "MightyFin: K{amount} payment was declined. Ref {reference}. Check payment status before trying again. {notification_at} CAT.",
       "event": "Verified provider customer-declined code",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -94,7 +99,7 @@
       "key": "payment.failed_expired",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} payment authorisation expired without completion. Ref {reference}. Check status before trying again.",
+      "body": "MightyFin: K{amount} payment authorisation expired. Ref {reference}. Check status before trying again. {notification_at} CAT.",
       "event": "Verified provider final expiry",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -105,7 +110,7 @@
       "key": "payment.failed_provider",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} payment could not be completed by the wallet provider. Ref {reference}. Check status before trying again.",
+      "body": "MightyFin: K{amount} payment failed at the wallet provider. Ref {reference}. Check status before retrying. {notification_at} CAT.",
       "event": "Verified provider final technical failure",
       "recipient": "Recorded payer wallet",
       "required_evidence": [
@@ -116,7 +121,7 @@
       "key": "payment.reversed",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: Payment of K{amount} was reversed. Ref {reference}. Contact support if you need help.",
+      "body": "MightyFin: Payment of K{amount} was reversed. Ref {reference}. Contact support if you need help. {notification_at} CAT.",
       "event": "Verified reversal posted",
       "recipient": "Verified affected payer",
       "required_evidence": [
@@ -127,7 +132,7 @@
       "key": "payment.refunded",
       "category": "Payments",
       "activation": "prepared",
-      "body": "MightyFin: Refund of K{amount} is confirmed. Ref {reference}.",
+      "body": "MightyFin: Refund of K{amount} is confirmed. Ref {reference}. {notification_at} CAT.",
       "event": "Verified successful refund",
       "recipient": "Verified refund destination",
       "required_evidence": [
@@ -139,7 +144,7 @@
       "key": "lead.received",
       "category": "Enquiries",
       "activation": "prepared",
-      "body": "MightyFin: Your loan enquiry {reference} has been received. Our team will help complete it. This is not loan approval.",
+      "body": "MightyFin: Your loan enquiry {reference} has been received. Our team will help complete it. This is not loan approval. {notification_at} CAT.",
       "event": "Lead saved after consent",
       "recipient": "Enquiry contact",
       "required_evidence": [
@@ -150,7 +155,7 @@
       "key": "lead.follow_up",
       "category": "Enquiries",
       "activation": "prepared",
-      "body": "MightyFin: Your enquiry {reference} is with our team for follow-up. Please keep this reference.",
+      "body": "MightyFin: Your enquiry {reference} is with our team for follow-up. Please keep this reference. {notification_at} CAT.",
       "event": "Follow-up recorded",
       "recipient": "Enquiry contact",
       "required_evidence": [
@@ -161,7 +166,7 @@
       "key": "lead.assistance",
       "category": "Enquiries",
       "activation": "prepared",
-      "body": "MightyFin: Assistance requested for {reference}. Our team will follow up. Please keep this reference.",
+      "body": "MightyFin: Assistance requested for {reference}. Our team will follow up. Please keep this reference. {notification_at} CAT.",
       "event": "Assistance request recorded",
       "recipient": "Requesting caller",
       "required_evidence": [
@@ -172,7 +177,7 @@
       "key": "application.received",
       "category": "Applications",
       "activation": "prepared",
-      "body": "MightyFin: Application {reference} received. We will review it and advise on the next step. Receipt does not mean approval.",
+      "body": "MightyFin: Application {reference} received. We will review it and advise on the next step. Receipt does not mean approval. {notification_at} CAT.",
       "event": "Application submitted",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -183,7 +188,7 @@
       "key": "application.under_review",
       "category": "Applications",
       "activation": "prepared",
-      "body": "MightyFin: Application {reference} is under review. We will contact you if more information is needed.",
+      "body": "MightyFin: Application {reference} is under review. We will contact you if more information is needed. {notification_at} CAT.",
       "event": "Application enters review",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -194,7 +199,7 @@
       "key": "application.action_required",
       "category": "Applications",
       "activation": "prepared",
-      "body": "MightyFin: Application {reference} needs your attention. Use your account or contact your loan officer for the next step.",
+      "body": "MightyFin: Application {reference} needs your attention. Use your account or contact your loan officer for the next step. {notification_at} CAT.",
       "event": "Customer action required",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -205,7 +210,7 @@
       "key": "application.declined",
       "category": "Applications",
       "activation": "prepared",
-      "body": "MightyFin: We cannot approve application {reference} at this time. Contact support for more information or a review.",
+      "body": "MightyFin: We cannot approve application {reference} at this time. Contact support for more information or a review. {notification_at} CAT.",
       "event": "Approved decline decision",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -216,7 +221,7 @@
       "key": "application.withdrawn",
       "category": "Applications",
       "activation": "prepared",
-      "body": "MightyFin: Application {reference} has been withdrawn. Contact support if you did not request this.",
+      "body": "MightyFin: Application {reference} has been withdrawn. Contact support if you did not request this. {notification_at} CAT.",
       "event": "Withdrawal confirmed",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -227,7 +232,7 @@
       "key": "kyc.required",
       "category": "Identity documents",
       "activation": "prepared",
-      "body": "MightyFin: Documents are needed for application {reference}. Use your account or loan officer to complete the requirements.",
+      "body": "MightyFin: Documents are needed for application {reference}. Use your account or loan officer to complete the requirements. {notification_at} CAT.",
       "event": "Outstanding documents identified",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -238,7 +243,7 @@
       "key": "kyc.upload_link",
       "category": "Identity documents",
       "activation": "prepared",
-      "body": "MightyFin: Complete documents for {reference}: {link} Never share this link.",
+      "body": "MightyFin: Documents for {reference}: {link} Keep link private. {notification_at} CAT.",
       "event": "Secure upload link issued",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -250,7 +255,7 @@
       "key": "kyc.received",
       "category": "Identity documents",
       "activation": "prepared",
-      "body": "MightyFin: Documents for {reference} have been received and await review. Receipt does not mean verification or loan approval.",
+      "body": "MightyFin: Documents for {reference} received for review. Receipt does not mean verification or loan approval. {notification_at} CAT.",
       "event": "Documents received",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -261,7 +266,7 @@
       "key": "kyc.correction",
       "category": "Identity documents",
       "activation": "prepared",
-      "body": "MightyFin: Documents for {reference} need correction. Check your account or contact your loan officer for details.",
+      "body": "MightyFin: Documents for {reference} need correction. Check your account or contact your loan officer for details. {notification_at} CAT.",
       "event": "Correction requested",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -272,7 +277,7 @@
       "key": "kyc.verified",
       "category": "Identity documents",
       "activation": "prepared",
-      "body": "MightyFin: Required identity checks for {reference} are complete. Loan approval is a separate decision.",
+      "body": "MightyFin: Required identity checks for {reference} are complete. Loan approval is a separate decision. {notification_at} CAT.",
       "event": "Required KYC accepted",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -283,7 +288,7 @@
       "key": "offer.ready",
       "category": "Offers",
       "activation": "prepared",
-      "body": "MightyFin: An offer is ready for {reference}. Review the full terms in your account or with your loan officer before accepting.",
+      "body": "MightyFin: Offer ready for {reference}. Review full terms in your account or with your loan officer before accepting. {notification_at} CAT.",
       "event": "Current offer issued",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -295,7 +300,7 @@
       "key": "offer.expiring",
       "category": "Offers",
       "activation": "prepared",
-      "body": "MightyFin: The offer for {reference} expires on {date}. Review its terms before accepting. Contact your loan officer for help.",
+      "body": "MightyFin: Offer {reference} expires on {date}. Review its terms before accepting. Your loan officer can help. {notification_at} CAT.",
       "event": "Offer expiry reminder",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -306,7 +311,7 @@
       "key": "offer.accepted",
       "category": "Offers",
       "activation": "prepared",
-      "body": "MightyFin: Your acceptance for {reference} is recorded. Any payout remains subject to required checks and release approval.",
+      "body": "MightyFin: Your acceptance for {reference} is recorded. Any payout remains subject to required checks and release approval. {notification_at} CAT.",
       "event": "Offer acceptance recorded",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -317,7 +322,7 @@
       "key": "offer.expired",
       "category": "Offers",
       "activation": "prepared",
-      "body": "MightyFin: The offer for {reference} has expired. Contact your loan officer to discuss the next step.",
+      "body": "MightyFin: The offer for {reference} has expired. Contact your loan officer to discuss the next step. {notification_at} CAT.",
       "event": "Offer expired",
       "recipient": "Verified applicant",
       "required_evidence": [
@@ -328,7 +333,7 @@
       "key": "payout.processing",
       "category": "Payouts",
       "activation": "prepared",
-      "body": "MightyFin: Payout {reference} is being processed. Check status later. Do not submit another request.",
+      "body": "MightyFin: Payout {reference} is being processed. Check status later. Do not submit another request. {notification_at} CAT.",
       "event": "Payout operation submitted",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -339,7 +344,7 @@
       "key": "payout.paid",
       "category": "Payouts",
       "activation": "prepared",
-      "body": "MightyFin: Payout of K{amount} is confirmed. Ref {reference}. Check your account for repayment details.",
+      "body": "MightyFin: Payout of K{amount} is confirmed. Ref {reference}. Check your account for repayment details. {notification_at} CAT.",
       "event": "Payout verified and posted",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -352,7 +357,7 @@
       "key": "payout.failed",
       "category": "Payouts",
       "activation": "prepared",
-      "body": "MightyFin: Payout {reference} was not completed. Our team will check the next step. Contact your loan officer for help.",
+      "body": "MightyFin: Payout {reference} was not completed. Our team will check the next step. Contact your loan officer for help. {notification_at} CAT.",
       "event": "Definitive payout failure",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -363,7 +368,7 @@
       "key": "repayment.due",
       "category": "Repayments",
       "activation": "prepared",
-      "body": "MightyFin: K{amount} is due on {date}. Ref {reference}. Dial *488*29# to check your loan and make a payment.",
+      "body": "MightyFin: K{amount} is due on {date}. Ref {reference}. Dial *488*29# to check your loan and make a payment. {notification_at} CAT.",
       "event": "Approved due-date reminder",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -375,7 +380,7 @@
       "key": "repayment.overdue",
       "category": "Repayments",
       "activation": "prepared",
-      "body": "MightyFin: Our records show K{amount} overdue. Ref {reference}. Dial *488*29# or contact your loan officer if you need help.",
+      "body": "MightyFin: K{amount} is overdue in our records. Ref {reference}. Dial *488*29# or contact your loan officer. {notification_at} CAT.",
       "event": "Approved arrears reminder",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -388,7 +393,7 @@
       "key": "repayment.settled",
       "category": "Repayments",
       "activation": "prepared",
-      "body": "MightyFin: Loan {reference} is fully repaid and closed in our records. Thank you.",
+      "body": "MightyFin: Loan {reference} is fully repaid and closed in our records. Thank you. {notification_at} CAT.",
       "event": "Loan settled and closed",
       "recipient": "Verified borrower",
       "required_evidence": [
@@ -399,7 +404,7 @@
       "key": "support.received",
       "category": "Support",
       "activation": "prepared",
-      "body": "MightyFin: Your support request {reference} has been received. Please keep this reference when contacting us.",
+      "body": "MightyFin: Your support request {reference} has been received. Please keep this reference when contacting us. {notification_at} CAT.",
       "event": "Support case recorded",
       "recipient": "Verified case contact",
       "required_evidence": [
@@ -410,7 +415,7 @@
       "key": "support.assigned",
       "category": "Support",
       "activation": "prepared",
-      "body": "MightyFin: Your support request {reference} has been assigned to our team. We will contact you through the agreed channel.",
+      "body": "MightyFin: Your support request {reference} has been assigned to our team. We will contact you through the agreed channel. {notification_at} CAT.",
       "event": "Support case assigned",
       "recipient": "Verified case contact",
       "required_evidence": [
@@ -421,7 +426,7 @@
       "key": "support.resolved",
       "category": "Support",
       "activation": "prepared",
-      "body": "MightyFin: Support request {reference} is marked resolved. Contact us with this reference if you still need help.",
+      "body": "MightyFin: Support request {reference} is marked resolved. Contact us with this reference if you still need help. {notification_at} CAT.",
       "event": "Support case resolved",
       "recipient": "Verified case contact",
       "required_evidence": [
@@ -432,7 +437,7 @@
       "key": "account.welcome",
       "category": "Accounts",
       "activation": "prepared",
-      "body": "MightyFin: Welcome. Your account is ready. Sign in through our official website. Never share passwords or wallet PINs.",
+      "body": "MightyFin: Welcome. Your account is ready. Sign in through our official website. Never share passwords or wallet PINs. {notification_at} CAT.",
       "event": "Account activated",
       "recipient": "Verified account contact",
       "required_evidence": [
@@ -443,7 +448,7 @@
       "key": "account.recovery",
       "category": "Accounts",
       "activation": "prepared",
-      "body": "MightyFin: An account recovery request was received. If this was not you, contact support. Ref {reference}.",
+      "body": "MightyFin: An account recovery request was received. If this was not you, contact support. Ref {reference}. {notification_at} CAT.",
       "event": "Recovery request recorded",
       "recipient": "Existing verified account contact",
       "required_evidence": [
@@ -454,7 +459,7 @@
       "key": "security.password_changed",
       "category": "Security",
       "activation": "prepared",
-      "body": "MightyFin: Your account password was changed. If this was not you, contact support immediately.",
+      "body": "MightyFin: Your account password was changed. If this was not you, contact support immediately. {notification_at} CAT.",
       "event": "Password change completed",
       "recipient": "Verified account contact",
       "required_evidence": [
@@ -465,7 +470,7 @@
       "key": "security.phone_changed",
       "category": "Security",
       "activation": "prepared",
-      "body": "MightyFin: Your account contact number was changed. If this was not you, contact support immediately.",
+      "body": "MightyFin: Your account contact number was changed. If this was not you, contact support immediately. {notification_at} CAT.",
       "event": "Verified phone change completed",
       "recipient": "Approved notification destinations",
       "required_evidence": [
@@ -476,7 +481,7 @@
       "key": "security.otp",
       "category": "Security",
       "activation": "prepared",
-      "body": "MightyFin: Your verification code is {code}. It expires in 5 minutes. Do not share it. We will never ask for your wallet PIN.",
+      "body": "MightyFin: Your verification code is {code}. It expires in 5 minutes. Do not share it. We will never ask for your wallet PIN. {notification_at} CAT.",
       "event": "Existing non-USSD authentication challenge",
       "recipient": "Verified authentication destination",
       "required_evidence": [
@@ -489,7 +494,7 @@
       "key": "wallet.credit",
       "category": "Wallets",
       "activation": "prepared",
-      "body": "MightyFin: A wallet credit of K{amount} is confirmed. Ref {reference}.",
+      "body": "MightyFin: A wallet credit of K{amount} is confirmed. Ref {reference}. {notification_at} CAT.",
       "event": "Verified wallet credit posted",
       "recipient": "Verified wallet holder",
       "required_evidence": [
@@ -501,7 +506,7 @@
       "key": "wallet.debit",
       "category": "Wallets",
       "activation": "prepared",
-      "body": "MightyFin: A wallet debit of K{amount} is confirmed. Ref {reference}.",
+      "body": "MightyFin: A wallet debit of K{amount} is confirmed. Ref {reference}. {notification_at} CAT.",
       "event": "Verified wallet debit posted",
       "recipient": "Verified wallet holder",
       "required_evidence": [
@@ -513,7 +518,7 @@
       "key": "marketing.notice",
       "category": "Optional notices",
       "activation": "prepared",
-      "body": "MightyFin: View available services on our official website. Manage message preferences here: {link}",
+      "body": "MightyFin: View available services on our website. Message preferences: {link} {notification_at} CAT.",
       "event": "Approved opted-in service notice",
       "recipient": "Opted-in contact",
       "required_evidence": [
@@ -566,5 +571,7 @@
         "Blocked by the confirmed-results-only rule"
       ]
     }
-  ]
+  ],
+  "notification_timezone": "Africa/Lusaka",
+  "notification_timestamp_meaning": "Time this notification is prepared for sending, displayed in Zambia time (CAT, UTC+2). Not an invented provider settlement time."
 }

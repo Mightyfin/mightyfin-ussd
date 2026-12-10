@@ -49,3 +49,16 @@ Webhook improvement
 See NYALI-CALLBACK-HANDOFF.txt. External Nyali owns the sender; our current notification
 worker polls the provided API. A future signed callback must preserve durable inbox,
 matching, posted-success gating and the existing per-payment SMS dedupe.
+
+Notification dates and times (version 2026-12-10.2)
+Every sendable template now contains {notification_at} CAT, displayed as
+DD/MM/YYYY HH:mm in Africa/Lusaka (UTC+2). The active endpoint generates this at
+first notification creation and records its ISO timestamp/timezone in SMS audit
+metadata. It identifies notification preparation time, not an invented payment
+confirmation or failure time when Nyali has not supplied one. Required date/time
+fields are validated, including actual calendar dates and 24-hour time.
+
+Notification time is deliberately excluded from the financial-result dedupe key
+and payload fingerprint. A later check/retry returns the original SMS result,
+without sending a replacement with a new timestamp. Already sent messages remain
+unchanged. Copy was shortened where needed to retain a single 160-unit GSM SMS.

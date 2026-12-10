@@ -36,7 +36,8 @@ final class ResultSmsEndpoint {
             }
             $short=substr($v['external_reference'],0,17);
             $templateKey='payment.'.$v['outcome'];
-            $text=SmsTemplates::render($templateKey,['amount'=>$v['amount'],'reference'=>$short],true);
+            $notificationAt=now('Africa/Lusaka');
+            $text=SmsTemplates::render($templateKey,['amount'=>$v['amount'],'reference'=>$short,'notification_at'=>$notificationAt->format('d/m/Y H:i')],true);
             // Durable intent before sending. An interrupted or uncertain send is
             // never automatically repeated: Zamtel has no established dedupe key.
             $row=SmsMessage::create([
@@ -45,6 +46,7 @@ final class ResultSmsEndpoint {
                 'status'=>'sending','attempts'=>1,'queued_at'=>now(),
                 'metadata'=>['source'=>'ussd_nyali_payment_result','payload_hash'=>$payloadHash,
                     'template_key'=>$templateKey,'template_version'=>SmsTemplates::catalogue()['version'],
+                    'notification_at'=>$notificationAt->toIso8601String(),'notification_timezone'=>'Africa/Lusaka',
                     'external_reference'=>$v['external_reference'],'provider_reference'=>$v['provider_reference'],
                     'loan_id'=>$v['loan_id'],'outcome'=>$v['outcome']],
             ]);

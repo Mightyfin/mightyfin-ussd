@@ -26,6 +26,7 @@ final class SmsTemplates {
                 case 'money':$ok=(bool)preg_match('/^(?:[1-9][0-9]{0,12}\.\d{2}|0\.(?:0[1-9]|[1-9][0-9]))$/D',$value);break;
                 case 'reference':$ok=(bool)preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]*$/D',$value);break;
                 case 'date':$date=\DateTimeImmutable::createFromFormat('!Y-m-d',$value);$ok=$date&&$date->format('Y-m-d')===$value;break;
+                case 'datetime':$date=\DateTimeImmutable::createFromFormat('!d/m/Y H:i',$value,new \DateTimeZone('Africa/Lusaka'));$ok=$date&&$date->format('d/m/Y H:i')===$value;break;
                 case 'otp':$ok=(bool)preg_match('/^[0-9]{6}$/D',$value);break;
                 case 'https_url':
                     $url=parse_url($value);$host=strtolower($url['host']??'');

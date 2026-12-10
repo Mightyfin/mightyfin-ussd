@@ -5,6 +5,7 @@ config(['database.default'=>'sqlite','database.connections.sqlite'=>['driver'=>'
 require __DIR__.'/ResultSmsEndpoint.php';
 $m=require '/var/www/html/database/migrations/2026_07_12_000001_create_sms_messages_table.php';
 $m->up();
+Carbon\Carbon::setTestNow(Carbon\Carbon::parse('2026-12-10T09:30:00Z'));
 class FixtureResultSender extends App\Services\SmsSender {
  public array $sent=[];public bool $accept=true;public bool $throws=false;
  public function send(string $phone,string $message):bool {$this->sent[]=[$phone,$message];if($this->throws)throw new RuntimeException('fixture only');return $this->accept;}
@@ -19,9 +20,12 @@ function smsCall($fields=[]){global $sender,$endpoint;
 }
 [$status,$body]=smsCall();check($status===200&&$body['status']==='accepted','paid result accepted');
 check(count($sender->sent)===1&&$sender->sent[0][0]==='260970000002','SMS goes to payer');
-$first=App\Models\SmsMessage::first();check($first->metadata['template_key']==='payment.paid'&&$first->metadata['template_version']==='2026-12-10.1','template version recorded');
+$first=App\Models\SmsMessage::first();check($first->metadata['template_key']==='payment.paid'&&$first->metadata['template_version']==='2026-12-10.2','template version recorded');
 check(str_contains($sender->sent[0][1],'received and recorded')&&!str_contains($sender->sent[0][1],'Lipila'),'success wording');
-smsCall();check(count($sender->sent)===1,'duplicate callback does not resend');
+check(str_contains($sender->sent[0][1],'10/12/2026 11:30 CAT.'),'notification converted from UTC to Zambia time');
+check($first->metadata['notification_timezone']==='Africa/Lusaka','notification timezone audited');
+Carbon\Carbon::setTestNow(Carbon\Carbon::parse('2026-12-10T09:40:00Z'));
+smsCall();check(count($sender->sent)===1,'duplicate callback at a later time does not resend');
 [$status]=smsCall(['phone'=>'260970000003']);check($status===409&&count($sender->sent)===1,'same result cannot change recipient');
 [$status]=smsCall(['amount'=>'26.00']);check($status===409,'same result cannot change amount');
 foreach([['outcome'=>'pending'],['outcome'=>'unknown'],['posted'=>false],['outcome'=>'failed','posted'=>true],['phone'=>'invalid'],['amount'=>'0.00'],['amount'=>'1e3'],['external_reference'=>'invalid']] as $fields){
@@ -44,5 +48,8 @@ $row->status='sending';$row->save();[$status,$body]=smsCall();check($body['statu
 $n=App\Models\SmsMessage::count();config(['services.sms.dry_run'=>true]);[$status]=smsCall(['external_reference'=>'USSD-'.str_repeat('e',64)]);check($status===503&&App\Models\SmsMessage::count()===$n,'dry run cannot claim delivery');
 config(['services.sms.dry_run'=>false,'services.sms.provider'=>'unsupported']);[$status]=smsCall(['external_reference'=>'USSD-'.str_repeat('e',64)]);check($status===503,'unconfigured provider blocked');
 check(App\Models\SmsMessage::count()===4,'audit records retained once per result');
+config(['services.sms.provider'=>'zamtel']);Carbon\Carbon::setTestNow(Carbon\Carbon::parse('2026-12-31T23:30:00Z'));
+[$status,$body]=smsCall(['external_reference'=>'USSD-'.str_repeat('e',64)]);
+check($status===200&&str_contains($sender->sent[4][1],'01/01/2027 01:30 CAT.'),'Zambia conversion crosses day and year correctly');
 foreach($sender->sent as [$number,$message])check(strlen($message)<=160,'single SMS length');
 echo json_encode(['passed'=>$checks,'database'=>'isolated sqlite','provider'=>'fake','real_sms_sent'=>false]);

@@ -190,3 +190,9 @@ say to wait for a new prompt when the provider was not called. Exact-reference
 retries retain their original result. Operators must resolve the original payment
 with external Nyali/Lipila; do not clear a pending operation to try another wallet.
 Journey logs distinguish existing_payment_pending from provider_prompt_pending.
+
+SMS notification timestamps
+The active result SMS adds notification date/time in Zambia time (CAT, UTC+2),
+generated when the SMS intent is first saved. Audit metadata retains ISO timestamp
+and Africa/Lusaka zone. This does not claim an exact provider payment/failure time.
+It does not alter payment result evidence, dedupe keys, or resend old messages.
