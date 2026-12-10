@@ -244,7 +244,13 @@ func hobbitonOutcome(text string) string {
 		return "payment_amount"
 	case strings.Contains(text, "Pay ZMW"):
 		return "payment_confirmation"
-	case strings.Contains(text, "A payment is already pending"):
+	case strings.Contains(text, "Payment request retried"):
+		return "payment_retry_pending"
+	case strings.Contains(text, "Your original payment is being checked"):
+		return "payment_retry_unresolved"
+	case strings.Contains(text, "Your previous payment was received"):
+		return "previous_payment_received"
+	case strings.Contains(text, "An earlier payment is unresolved") || strings.Contains(text, "A payment is already pending"):
 		return "existing_payment_pending"
 	case strings.Contains(text, "Please wait for the payment prompt"):
 		return "provider_prompt_pending"

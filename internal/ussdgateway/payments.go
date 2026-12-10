@@ -176,8 +176,17 @@ func (s *Server) paymentScreen(ctx context.Context, session *session, text, phon
 	if err != nil {
 		return "END Payment request is processing. Check payment status before retrying."
 	}
+	if status == "retry_pending" {
+		return "END Payment request retried using its original reference. Check your wallet or payment status."
+	}
+	if status == "retry_processing" {
+		return "END Your original payment is being checked. No separate charge was started. Please check payment status."
+	}
+	if status == "previous_payment_received" {
+		return "END Your previous payment was received. Check payment status and your loan balance before making another payment."
+	}
 	if status == "existing_pending" {
-		return "END A payment is already pending for this loan.\nNo new prompt was sent. Check payment status before retrying."
+		return "END An earlier payment is unresolved. Use the same amount and paying number to retry, or contact support to change them."
 	}
 	if refs, ok := s.Payments.(interface{ Reference(string, int64) string }); ok {
 		if ref := refs.Reference(borrower, loan); ref != "" && (status == "pending" || status == "processing" || status == "existing_pending") {

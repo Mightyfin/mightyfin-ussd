@@ -270,7 +270,41 @@ func (p *NyaliPayments) CollectFor(ctx context.Context, initiator, phone, payer 
 		if old.BorrowerHash != nyali.Caller(canonical) || old.ClientID != c.ID || (old.InitiatorHash != "" && old.InitiatorHash != nyali.Caller(initiator)) || old.LoanID != id || old.Payer != payer || old.Amount != a {
 			return "unavailable", nil
 		}
+		if old.Open() {
+			return p.retryExisting(ctx, old, true)
+		}
 		return nyaliStatus(old), nil
+	}
+	// Refresh the original operation before deciding whether another attempt is
+	// allowed. A stale local pending flag must not block a verified failed leg.
+	for _, old := range p.Store.Snapshot() {
+		if old.LoanID != id || !old.Open() {
+			continue
+		}
+		if err := p.reconcile(ctx, old.Created.In(nyaliZone).Format("2006-01-02")); err != nil {
+			return "retry_processing", nil
+		}
+		old, _ = p.Store.Lookup(old.Ref)
+		if old.Status == "Failed" {
+			break
+		}
+		same := old.BorrowerHash == nyali.Caller(canonical) && old.ClientID == c.ID && old.Payer == payer && old.Amount == a && (old.InitiatorHash == "" || old.InitiatorHash == nyali.Caller(initiator))
+		if old.Status == "Successful" {
+			if same {
+				if err := p.Store.BindRetry(old.Ref, "USSD-"+key); err != nil {
+					return "retry_processing", nil
+				}
+				return nyaliStatus(old), nil
+			}
+			return "previous_payment_received", nil
+		}
+		if same {
+			if err := p.Store.BindRetry(old.Ref, "USSD-"+key); err != nil {
+				return "retry_processing", nil
+			}
+			return p.retryExisting(ctx, old, false)
+		}
+		return "existing_pending", nil
 	}
 	if !p.Ready(ctx) {
 		return "unavailable", nil
@@ -506,4 +540,45 @@ func (p *NyaliPayments) BackendName() string { return "nyali" }
 func (p *NyaliPayments) NormalizeAmount(value string) (string, bool) {
 	a, e := nyali.Amount(value)
 	return a, e == nil
+}
+
+// Retry only the original immutable provider command. Nyali's supplied contract
+// guarantees that reusing external_reference returns the existing payment. This
+// does not promise that Nyali/mobile money will display a second handset prompt.
+func (p *NyaliPayments) retryExisting(ctx context.Context, r nyali.Entry, refresh bool) (string, error) {
+	if refresh {
+		if err := p.reconcile(ctx, r.Created.In(nyaliZone).Format("2006-01-02")); err != nil {
+			return "retry_processing", nil
+		}
+		r, _ = p.Store.Lookup(r.Ref)
+	}
+	if !r.Open() || r.Status == "Successful" {
+		return nyaliStatus(r), nil
+	}
+	if !p.Ready(ctx) || r.ErrorCode == "PROVIDER_DETAILS_MISMATCH" || r.ErrorCode == "PROVIDER_STATUS_CONFLICT" {
+		return "retry_processing", nil
+	}
+	result, err := p.Client.Collect(ctx, r.LoanID, r.Payer, r.Amount, r.Ref)
+	if err != nil {
+		// Rejection/timeout of a repeat request cannot establish that the original
+		// payment failed. Leave it reserved until verified financial evidence exists.
+		return "retry_processing", nil
+	}
+	if r.ProviderReference != "" && r.ProviderReference != result.Reference {
+		return "retry_processing", nil
+	}
+	r.Status, r.Posted, r.ProviderReference = result.Status, result.Posted, result.Reference
+	r.ErrorCode = ""
+	if err = p.Store.Update(r); err != nil {
+		return "retry_processing", nil
+	}
+	r, _ = p.Store.Lookup(r.Ref)
+	switch r.Status {
+	case "Pending":
+		return "retry_pending", nil
+	case "Unknown", "Submitting":
+		return "retry_processing", nil
+	default:
+		return nyaliStatus(r), nil
+	}
 }

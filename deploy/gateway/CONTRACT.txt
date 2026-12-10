@@ -87,7 +87,11 @@ After acceptance:
   Ref USSD-...
 USSD closes with FB. Wallet PIN is entered only in the trusted mobile-money prompt;
 no provider brand or wallet PIN field is shown by this application. Pending, Unknown
-and Submitting block another attempt for the loan across sessions/restarts. Only
+and Submitting block a separate charge for the loan across sessions/restarts.
+Explicit retries with the same caller, borrower, loan, amount and payer reuse the
+original reference; durable aliases prevent a later replay becoming a fresh charge.
+A verified failure permits a new attempt. A retry does not guarantee a new wallet
+prompt. Changing the amount or payer requires resolving the earlier outcome. Only
 Successful plus posted=true is completed. Successful/unposted is account update
 pending. Status reads/reconciliation never initiate a fresh collection.
 See ../NYALI-INTEGRATION.txt for deployment, rate limits and remaining contract gaps.

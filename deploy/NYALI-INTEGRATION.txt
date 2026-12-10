@@ -182,14 +182,20 @@ storage failure cannot change the payment or ledger result. The configured cutof
 allows today's existing verified terminal attempts but excludes old historical
 payments. Unknown/submitting/pending and unposted success never receive result SMS.
 
-Pending-payment guard wording (10 December 2026)
-A different request for a loan with an unresolved operation now returns
-existing_pending, regardless of whether caller/amount/paying wallet changed.
-USSD says an earlier payment is pending and no new prompt was sent. It must not
-say to wait for a new prompt when the provider was not called. Exact-reference
-retries retain their original result. Operators must resolve the original payment
-with external Nyali/Lipila; do not clear a pending operation to try another wallet.
-Journey logs distinguish existing_payment_pending from provider_prompt_pending.
+Explicit payment retries (10 December 2026)
+On explicit confirmation, refresh the original payment status. A verified failure
+allows a fresh attempt. An unresolved payment with the same initiator, borrower,
+loan, amount and paying wallet is resubmitted with its original external_reference.
+Nyali guarantees this returns the original payment without a second charge; it
+does not guarantee another handset prompt. The screen says the original request
+was retried and directs the customer to wallet/payment status.
+New channel keys are durably bound to the original operation before resubmission.
+Those bindings survive completion and process restarts. A repeat-request HTTP
+failure cannot mark the original operation failed. Provider-reference conflicts
+remain unresolved and require review. Changed amount or paying wallet remains
+blocked while the original outcome is uncertain; resolve it with external Nyali
+rather than deleting the journal. Status polling never resubmits collections.
+Journey logs distinguish retry_pending, retry_unresolved and existing pending.
 
 SMS notification timestamps
 The active result SMS adds notification date/time in Zambia time (CAT, UTC+2),

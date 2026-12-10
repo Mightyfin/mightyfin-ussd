@@ -32,6 +32,7 @@ type Entry struct {
 	ErrorCode         string    `json:"error_code,omitempty"`
 	SMSPaid           string    `json:"sms_paid,omitempty"`
 	SMSFailed         string    `json:"sms_failed,omitempty"`
+	RetryKeys         []string  `json:"retry_keys,omitempty"`
 }
 
 func (e Entry) Open() bool { return e.Status != "Failed" && !(e.Status == "Successful" && e.Posted) }
@@ -178,7 +179,7 @@ func (s *Store) Reserve(want Entry) (Entry, bool, error) {
 	if s.failed || s.closed {
 		return Entry{}, false, errors.New("Nyali journal unavailable")
 	}
-	if old, ok := s.entries[want.Ref]; ok {
+	if old, ok := s.lookup(want.Ref); ok {
 		if old.BorrowerHash != want.BorrowerHash || old.LoanID != want.LoanID || old.Payer != want.Payer || old.Amount != want.Amount || old.ClientID != want.ClientID || old.InitiatorHash != want.InitiatorHash {
 			return Entry{}, false, errors.New("Nyali request conflict")
 		}
@@ -222,6 +223,7 @@ func (s *Store) Update(e Entry) error {
 	}
 	// Financial refreshes must preserve concurrent notification receipts.
 	e.SMSPaid, e.SMSFailed = prior.SMSPaid, prior.SMSFailed
+	e.RetryKeys = prior.RetryKeys
 	e.Updated = time.Now().UTC()
 	s.entries[e.Ref] = e
 	return s.save()
@@ -250,8 +252,48 @@ func (s *Store) Latest(caller string, loan int64) (Entry, bool) {
 func (s *Store) Lookup(reference string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.lookup(reference)
+}
+func (s *Store) lookup(reference string) (Entry, bool) {
+	if entry, ok := s.entries[reference]; ok {
+		return entry, true
+	}
+	for _, entry := range s.entries {
+		for _, alias := range entry.RetryKeys {
+			if alias == reference {
+				return entry, true
+			}
+		}
+	}
+	return Entry{}, false
+}
+
+// BindRetry durably associates a new channel request with its original payment.
+// A replay of that channel request must still resolve to the original operation
+// after it completes or after the gateway restarts.
+func (s *Store) BindRetry(reference, alias string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failed || s.closed {
+		return errors.New("Nyali journal unavailable")
+	}
 	entry, ok := s.entries[reference]
-	return entry, ok
+	if !ok {
+		return errors.New("original payment missing")
+	}
+	if prior, exists := s.lookup(alias); exists {
+		if prior.Ref != reference {
+			return errors.New("retry reference conflict")
+		}
+		return nil
+	}
+	if len(entry.RetryKeys) >= 1024 {
+		return errors.New("retry journal capacity reached")
+	}
+	keys := append([]string(nil), entry.RetryKeys...)
+	entry.RetryKeys = append(keys, alias)
+	s.entries[reference] = entry
+	return s.save()
 }
 
 // MarkSMS updates only delivery evidence; it never changes the financial result.
