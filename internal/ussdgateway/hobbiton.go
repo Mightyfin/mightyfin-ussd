@@ -72,28 +72,18 @@ func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	if len(phone) == 10 && phone[0] == '0' {
 		phone = "260" + phone[1:]
 	}
-	// Initial input is the gateway's entry selection (e.g. 29), not a menu answer.
-	inputLimit := 13
-	if kind == "1" {
-		inputLimit = 32
-	}
-	validInput := len(input) <= inputLimit
-	navigation := kind == "2" && (input == "*" || input == "#")
+	// Gateway identity/protocol remain strict. Ordinary user answers, including
+	// empty or nonnumeric mistakes, belong to the current menu's validation.
+	validInput := len(input) <= 160 && utf8.ValidString(input)
 	for _, c := range input {
-		if !navigation && (c < '0' || c > '9') && c != '.' {
+		if unicode.IsControl(c) {
 			validInput = false
 		}
 	}
-	if kind == "1" && strings.Contains(input, ".") {
-		validInput = false
-	}
-	if kind == "2" && !navigation && !moneyInput.MatchString(input) && normalizePaymentPhone(input) == "" {
-		validInput = false
-	}
-	if kind == "2" && s.Leads != nil {
-		validInput = len(input) > 0 && len(input) <= 160 && utf8.ValidString(input)
+	if kind == "1" {
+		validInput = len(input) <= 32
 		for _, c := range input {
-			if unicode.IsControl(c) {
+			if c < '0' || c > '9' {
 				validInput = false
 			}
 		}

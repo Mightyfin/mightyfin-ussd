@@ -414,7 +414,7 @@ func TestBorrowerPayerNavigationClearsStaleChoices(t *testing.T) {
 		{"1", "2", "Select loan"}, {"1", "2", "Enter payment amount"}, {"20", "2", "Payment number"},
 		{"2", "2", "Enter the mobile-money number"}, {"0970000002", "2", "Payment number +260970000002"}, {"1", "2", "From +260970000002"},
 		{"*", "2", "Payment number"}, {"*", "2", "Enter payment amount"}, {"1", "2", "Payment number +260970000001"},
-		{"1", "2", "2 Confirm"}, {"1", "2", "No request was submitted"},
+		{"1", "2", "2 Confirm"}, {"1", "2", "2 Confirm payment"},
 	} {
 		w := hobby(s, "split-navigation", "0970000001", tc.input, tc.kind)
 		if !strings.Contains(w.Body.String(), tc.want) {

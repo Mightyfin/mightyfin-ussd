@@ -137,7 +137,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 				} else if input == "2" {
 					input = "4"
 				} else if input != "4" {
-					return "CON Please choose an option from the menu.\n# Main"
+					return retryScreen(hobbyHome(current))
 				}
 			}
 			if !current.leadRecord.HasLoan && current.leadRecord.ApplicationReference != "" && input == "1" {
@@ -155,7 +155,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 			if input == "2" {
 				input = "3"
 			} else if input != "4" {
-				return "CON Please choose an option from the menu.\n# Main"
+				return retryScreen(hobbyHome(current))
 			}
 		}
 		if s.Payments != nil && (input == "3" || input == "4") {
@@ -177,7 +177,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 			return s.hobbitonLoanScreen(ctx, current, phone)
 		}
 		if input != "1" {
-			return "CON Please choose an option from the menu.\n# Main"
+			return retryScreen(hobbyHome(current))
 		}
 		data, err := s.Reader.Read(ctx, "/v1/products", "")
 		if err != nil {
@@ -210,7 +210,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 		}
 		return hobbyCatalogue(current)
 	case "product":
-		return "CON Select * for the previous menu or # for the main menu."
+		return repeatCurrentScreen(current, "CON Select * for the previous menu or # for the main menu.")
 	}
 	current.last = "home"
 	return hobbyHome(current)
@@ -291,7 +291,7 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 				confirm = "2"
 			}
 			if input != confirm {
-				return "END Payment not confirmed. No request was submitted."
+				return repeatCurrentScreen(current, "CON Choose "+confirm+" to confirm payment.\n* Previous\n# Main")
 			}
 			input = "1"
 		}
@@ -303,4 +303,24 @@ func (s *Server) hobbitonPayment(ctx context.Context, current *session, phone, i
 		response = strings.Replace(response, "1 Confirm", "2 Confirm", 1)
 	}
 	return response
+}
+
+// Repeating a prompt never advances the session or submits an operation.
+func retryScreen(screen string) string {
+	if !strings.HasPrefix(screen, "CON ") || strings.HasPrefix(screen, "CON Invalid input.\n") {
+		return screen
+	}
+	retry := "CON Invalid input.\n" + strings.TrimPrefix(screen, "CON ")
+	if phoneUnits(retry) <= 160 {
+		return retry
+	}
+	return screen
+}
+func repeatCurrentScreen(c *session, fallback string) string {
+	for _, screen := range c.responses {
+		if strings.HasPrefix(screen, "CON ") {
+			return retryScreen(screen)
+		}
+	}
+	return retryScreen(fallback)
 }

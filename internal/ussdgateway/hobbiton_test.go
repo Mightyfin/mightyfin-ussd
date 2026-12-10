@@ -57,7 +57,7 @@ func TestHobbitonNormalizationAndIsolation(t *testing.T) {
 	for _, input := range []string{"2"} {
 		hobby(s, "private"+input, "260762167007", "", "1")
 		w := hobby(s, "private"+input, "260762167007", input, "2")
-		if !strings.Contains(w.Body.String(), "Please choose an option from the menu") {
+		if !strings.Contains(w.Body.String(), "Invalid input") {
 			t.Fatal(w.Body.String())
 		}
 	}
@@ -244,7 +244,7 @@ func TestHobbitonFreeFlowLifecycle(t *testing.T) {
 	if w.Code != 401 || w.Result().Header.Get("FreeFlow") != "FB" {
 		t.Fatal(w.Code, w.Result().Header)
 	}
-	if w := hobby(s, "invalid", "0762167007", "bad", "2"); w.Code != 400 || w.Result().Header.Get("FreeFlow") != "FB" {
+	if w := hobby(s, "invalid", "0762167007", "bad\n", "2"); w.Code != 400 || w.Result().Header.Get("FreeFlow") != "FB" {
 		t.Fatal(w.Code, w.Result().Header)
 	}
 }

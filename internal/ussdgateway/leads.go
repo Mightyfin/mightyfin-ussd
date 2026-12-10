@@ -249,7 +249,7 @@ func (s *Server) leadMenu(ctx context.Context, c *session, phone, input string) 
 		}
 		r, e := call("assistance", map[string]any{"consent": true})
 		if e != nil {
-			return "CON Request could not be confirmed. Retry 1.\n# Main"
+			return "CON Request could not be confirmed.\n2 Request assistance\n0 Cancel\n# Main"
 		}
 		return "END Assistance requested. Reference " + r.Reference + ". Please keep this reference for follow-up."
 	}

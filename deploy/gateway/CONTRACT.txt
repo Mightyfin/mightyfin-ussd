@@ -98,6 +98,16 @@ prompts can produce multiple payments. Only Successful plus posted=true is compl
 Successful/unposted is account update pending. Status polling never starts a charge.
 See ../NYALI-INTEGRATION.txt for deployment, rate limits and remaining contract gaps.
 
+Wrong-input recovery (Hobbiton GET)
+Ordinary incorrect answers, including empty or nonnumeric input, repeat the current
+step without resetting validated data. Home errors show the available choices.
+Borrower/payer entry, product and loan selection, amount/name fields and final
+reviews remain open (HTTP 200, FreeFlow FC). Wrong final payment confirmation
+repeats the saved amount, loan and payer summary; it does not queue a payment.
+Only the displayed final confirmation submits. Cancel/Exit, * Previous and # Main
+retain their defined actions. Gateway authentication, identity, malformed protocol,
+control characters, oversized requests and session expiry remain separately enforced.
+
 Session controls: five-minute in-memory session; caller, protocol and authorization
 context are bound. Re-entry is a new session; saved lead data and LMS financial
 records persist. Initial/terminal duplicates replay. Active repeated digits can
@@ -195,7 +205,8 @@ Menu:
   4: select a loan to check the latest payment on this USSD channel. Closed loans
      with payment history remain available for status checks.
   0: exit.
-Invalid selections end the session. Product browsing remains informational.
+Legacy POST invalid selections end the session; active Hobbiton GET input errors
+repeat the current step as described above. Product browsing remains informational.
 The payment menu does not request a wallet PIN; authorization happens only in the
 mobile-money provider prompt. No provider brand is displayed in customer messages.
 
