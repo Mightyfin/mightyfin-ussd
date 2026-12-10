@@ -263,3 +263,44 @@ func TestNyaliAmountCorrectionAndCancel(t *testing.T) {
 		t.Fatal(shown, ok)
 	}
 }
+
+func TestNyaliScheduleCannotExceedBalance(t *testing.T) {
+	p, api, _, _ := newNyaliFixture(t)
+	for _, tc := range []struct{ arrears, next, want, label string }{
+		{"0", "5750", "", ""}, {"0", "250", "250.00", "Next"}, {"1200", "250", "", ""}, {"500", "250", "500.00", "Due"},
+	} {
+		api.customer.Loans[0].Outstanding = nyali.Outstanding{Total: "1000", Arrears: json.Number(tc.arrears)}
+		api.customer.Loans[0].Next = &nyali.Installment{TotalDue: json.Number(tc.next)}
+		loans, err := p.Loans(context.Background(), "260970000001", false)
+		if err != nil || len(loans) != 1 || loans[0].Due != tc.want || loans[0].DueLabel != tc.label || loans[0].Outstanding != "1000.00" {
+			t.Fatal(tc, loans, err)
+		}
+	}
+}
+
+type slowNyaliLookup struct{}
+
+func (*slowNyaliLookup) Verify(ctx context.Context, _ string) (nyali.VerifyResponse, error) {
+	<-ctx.Done()
+	return nyali.VerifyResponse{}, ctx.Err()
+}
+func (*slowNyaliLookup) Collect(context.Context, int64, string, string, string) (nyali.Collection, error) {
+	return nyali.Collection{}, errors.New("unexpected collection")
+}
+func (*slowNyaliLookup) Payments(context.Context, string) (nyali.Payments, error) {
+	return nyali.Payments{}, errors.New("unexpected status")
+}
+func TestSlowNyaliDoesNotBlockLoanEnquiry(t *testing.T) {
+	p, _, _, _ := newNyaliFixture(t)
+	p.Client = &slowNyaliLookup{}
+	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
+	start := time.Now()
+	w := hobby(s, "slow-nyali-enquiry", "0970000001", "29", "1")
+	if w.Code != 200 || w.Header().Get("FreeFlow") != "FC" || !strings.Contains(w.Body.String(), "1 Apply for a loan") || time.Since(start) > 2500*time.Millisecond {
+		t.Fatal(w.Code, w.Body.String(), time.Since(start))
+	}
+	w = hobby(s, "slow-nyali-enquiry", "0970000001", "1", "2")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "record your loan enquiry") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

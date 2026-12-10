@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 func welcomeName(name string) string {
@@ -66,10 +67,14 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 				current.leadRecord = r
 			}
 		}
+		// Greeting/repayment-first personalization must not consume the full
+		// callback budget or block enquiries when the loan provider is slow.
+		lookupCtx, stopLookup := context.WithTimeout(ctx, 1500*time.Millisecond)
+		defer stopLookup()
 		if reader, ok := s.Payments.(interface {
 			Welcome(context.Context, string) (string, error)
 		}); ok {
-			if name, err := reader.Welcome(ctx, phone); err == nil {
+			if name, err := reader.Welcome(lookupCtx, phone); err == nil {
 				if name = welcomeName(name); name != "" {
 					current.hobbyWelcome = "Welcome " + name
 				}
@@ -78,7 +83,7 @@ func (s *Server) hobbitonMenu(ctx context.Context, current *session, phone, inpu
 		if source, ok := s.Payments.(interface {
 			HasPayable(context.Context, string) (bool, error)
 		}); ok {
-			if has, e := source.HasPayable(ctx, phone); e == nil {
+			if has, e := source.HasPayable(lookupCtx, phone); e == nil {
 				current.leadRecord.HasLoan = has
 			}
 		}

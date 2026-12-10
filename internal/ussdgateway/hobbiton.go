@@ -30,8 +30,7 @@ func (s *Server) hobbitonSourceAllowed(r *http.Request) bool {
 	return err == nil && client == allowed
 }
 
-// Hobbiton's GET flow is an isolated public-browsing pilot. No customer reads
-// or payment calls are made through this handler.
+// Hobbiton GET binds the trusted caller to a live lead/payment session.
 func (s *Server) serveHobbiton(w http.ResponseWriter, r *http.Request) {
 	keyOK := len(r.Header.Values("Authorization")) == 1 && len(s.Key) >= 32 && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+s.Key)) == 1
 	if !keyOK && !s.hobbitonSourceAllowed(r) {

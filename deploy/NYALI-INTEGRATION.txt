@@ -102,3 +102,17 @@ exercises the real Nyali client through handset confirmation, selected-loan POST
 status query, unposted success, posted success and closed-loan receipt history.
 Production checks are authenticated read-only payment lists and customer verify,
 plus callback/FreeFlow/header/health checks. They create no leads and no debit.
+
+10 December 2026 review
+- Live verify now returns one disbursed loan for 0770801339. Its outstanding
+  balance was K3986.38; its next-installment field was K5750.00. When a provider
+  due/next figure exceeds outstanding, show the balance instead of advertising
+  an unpayable amount. Never change Nyali's schedule or ledger to repair a display.
+- Initial loan-provider personalization has its own 1.5-second budget within the
+  four-second callback deadline. A slow provider must not prevent a generic home
+  menu or PIN-free progressive enquiry. Repayment reads still require Nyali.
+- Rechecked actual borrower flow through final confirmation and cancellation,
+  both via local edge and public callback. No payment initiated during this review.
+- Entering another payment number changes only the funding wallet. Borrower
+  identity remains the network caller. The screen says mobile-money number to
+  collect from; this is not account linking or arbitrary borrower lookup.

@@ -167,13 +167,19 @@ func (p *NyaliPayments) Loans(ctx context.Context, phone string, history bool) (
 			}
 			total, _ := nyali.Amount(l.Outstanding.Total.String())
 			item := PayLoan{ID: l.ID, Outstanding: total}
+			// Provider schedule figures can predate repayments. Never advertise an
+			// instalment larger than the current authoritative outstanding balance.
+			// Fall back to the balance without inventing a revised instalment.
+			totalCents, _ := nyali.Cents(total)
 			if a, e := nyali.Amount(l.Outstanding.Arrears.String()); e == nil {
-				item.Due = a
-				item.DueLabel = "Due"
+				if due, _ := nyali.Cents(a); due <= totalCents {
+					item.Due, item.DueLabel = a, "Due"
+				}
 			} else if l.Next != nil {
 				if a, e := nyali.Amount(l.Next.TotalDue.String()); e == nil {
-					item.Due = a
-					item.DueLabel = "Next"
+					if due, _ := nyali.Cents(a); due <= totalCents {
+						item.Due, item.DueLabel = a, "Next"
+					}
 				}
 			}
 			result = append(result, item)
