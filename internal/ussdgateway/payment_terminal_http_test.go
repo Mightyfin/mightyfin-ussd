@@ -48,3 +48,32 @@ func TestPaymentClosingMessageOverHTTP(t *testing.T) {
 		}
 	}
 }
+
+type failedClosingFlush struct{ http.ResponseWriter }
+
+func (failedClosingFlush) FlushError() error { return io.ErrClosedPipe }
+
+func TestFailedClosingFlushNeverReleasesPayment(t *testing.T) {
+	p, api, _, _ := newNyaliFixture(t)
+	p.DeferCollections = true
+	s := &Server{Key: testKey, Payments: p, Leads: &testLeads{}, Reader: &fakeReader{}}
+	for i, input := range []string{"29", "1", "1", "1", "20", "1"} {
+		kind := "2"
+		if i == 0 {
+			kind = "1"
+		}
+		w := hobby(s, "failed-close", "0970000001", input, kind)
+		if w.Code != 200 || w.Header().Get("FreeFlow") != "FC" {
+			t.Fatal(i, w.Code, w.Body.String())
+		}
+	}
+	q := url.Values{"SESSION_ID": {"failed-close"}, "MSISDN": {"0970000001"}, "INPUT": {"1"}, "RequestType": {"2"}}
+	req := httptest.NewRequest("GET", "/ussd?"+q.Encode(), nil)
+	req.Header.Set("Authorization", "Bearer "+testKey)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(failedClosingFlush{w}, req)
+	rows := p.Store.Snapshot()
+	if len(rows) != 1 || rows[0].DispatchState != "waiting_response" || api.calls != 0 {
+		t.Fatal("failed response released payment", rows, api.calls)
+	}
+}

@@ -102,7 +102,11 @@ func run() error {
 			return e
 		}
 		defer store.Close()
-		nyaliService = &ussdgateway.NyaliPayments{Client: api, Store: store}
+		handover, e := nyali.ParseHandoverDelay(os.Getenv("USSD_PAYMENT_HANDOVER_DELAY"))
+		if e != nil {
+			return e
+		}
+		nyaliService = &ussdgateway.NyaliPayments{Client: api, Store: store, HandoverDelay: handover}
 		if fallback, ok := handler.Payments.(interface {
 			Welcome(context.Context, string) (string, error)
 		}); ok {
@@ -129,7 +133,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if nyaliService != nil {
-		if err := nyaliService.Store.RecoverDispatch(time.Now()); err != nil {
+		if err := nyaliService.Store.RecoverDispatch(time.Now(), nyaliService.PaymentHandoverDelay()); err != nil {
 			return err
 		}
 		go nyaliService.Run(ctx)

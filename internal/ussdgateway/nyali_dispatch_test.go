@@ -41,7 +41,7 @@ func TestPaymentDispatchWaitsForTerminalResponseAndHandover(t *testing.T) {
 				t.Fatal("wallet prompt sent before closing USSD")
 			}
 			r := p.Store.Snapshot()[0]
-			if r.DispatchState != "queued" || r.DispatchAfter.Before(started.Add(2*time.Second)) || r.Payer != "260970000002" {
+			if r.DispatchState != "queued" || r.DispatchAfter.Before(started.Add(p.PaymentHandoverDelay())) || r.Payer != "260970000002" {
 				t.Fatal(r.DispatchState, r.DispatchAfter, r.Payer)
 			}
 			p.dispatchNext(context.Background(), r.DispatchAfter.Add(-time.Millisecond))

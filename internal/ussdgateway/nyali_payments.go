@@ -36,6 +36,7 @@ type NyaliPayments struct {
 	Notifier         ResultNotifier
 	SMSFrom          time.Time
 	DeferCollections bool
+	HandoverDelay    time.Duration
 	Fallback         interface {
 		Welcome(context.Context, string) (string, error)
 	}

@@ -86,7 +86,7 @@ loan, while the payer identifies only the funding wallet.
 After acceptance (production Nyali backend):
   Please wait a few seconds for the mobile-money prompt. Enter your PIN only on that prompt.
 USSD returns HTTP 200 with FB and Content-Length, flushes the response, then releases
-the saved command to a durable dispatcher with a two-second session handover gap.
+the saved command to a durable dispatcher with a configurable ten-second session handover gap.
 The dispatcher uses the saved external_reference; a claimed/uncertain call is not
 automatically repeated. Never-submitted queued commands expire after three minutes.
 USSD closes with FB. Wallet PIN is entered only in the trusted mobile-money prompt;
@@ -297,3 +297,15 @@ configuration readiness and mocked tests do not establish provider availability.
 Deployment note: a missing Lipila clearing-account mapping currently blocks new
 collections before provider initiation. Do not mistake the deployed menu for live
 payment activation. See deploy/payments/README.txt for the remaining configuration.
+
+Handover delay configuration
+USSD_PAYMENT_HANDOVER_DELAY defaults to 10s; accepted range 5s through 30s.
+The delay begins after the complete closing response is flushed. This is a network
+settling interval, not an acknowledgement that the handset displayed the text.
+The callback itself remains short; no sleep is added to its HTTP response.
+Health reports payment_handover_delay_ms. Scheduling and dispatch timestamps are
+logged by shortened payment reference. A waiting_response intent has no confirmed
+response flush: on restart it must not start a collection. Fresh unsubmitted
+intents become NOT_SUBMITTED_RESPONSE_UNCONFIRMED; retry financial status is kept.
+Do not treat this mitigation as handset acceptance evidence; retest the real dial
+flow and correlate any remaining error with the gateway/network trace.

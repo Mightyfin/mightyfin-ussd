@@ -207,15 +207,27 @@ USSD-to-wallet session handover (10 December 2026)
 Production Hobbiton confirmations now save an encrypted dispatch intent and return
 HTTP 200, FreeFlow FB and a short waiting message before calling
 Nyali collections. The response has an explicit Content-Length and is flushed.
-Only after that flush is the saved command released, with a two-second handover
+Only after that flush is the saved command released, with a configurable ten-second handover
 gap. A separate worker performs the provider call outside the handset callback
 budget. This mitigates overlapping USSD/payment sessions; the network still needs
 to confirm handset closure behaviour in a real test.
 Dispatch is claimed durably before calling the provider. A claimed call is never
 automatically repeated after restart or timeout. Explicit retries reuse the same
-reference. Never-submitted saved commands survive restart, but expire after three
+reference. Saved commands whose closing response was flushed survive restart, but expire after three
 minutes rather than starting an unexpected late charge. Retry queue expiry leaves
 the original financial outcome unchanged. Reconciliation and receipt rules remain
 unchanged. Existing unresolved payments are not converted into queued commands.
 Safe callback logs include an opaque session trace and elapsed milliseconds;
 dispatch and SMS logs include a shortened operation reference, never entered input.
+
+Handover delay configuration
+USSD_PAYMENT_HANDOVER_DELAY defaults to 10s; accepted range 5s through 30s.
+The delay begins after the complete closing response is flushed. This is a network
+settling interval, not an acknowledgement that the handset displayed the text.
+The callback itself remains short; no sleep is added to its HTTP response.
+Health reports payment_handover_delay_ms. Scheduling and dispatch timestamps are
+logged by shortened payment reference. A waiting_response intent has no confirmed
+response flush: on restart it must not start a collection. Fresh unsubmitted
+intents become NOT_SUBMITTED_RESPONSE_UNCONFIRMED; retry financial status is kept.
+Do not treat this mitigation as handset acceptance evidence; retest the real dial
+flow and correlate any remaining error with the gateway/network trace.

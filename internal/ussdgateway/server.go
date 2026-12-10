@@ -96,7 +96,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p, ok := s.Payments.(*NyaliPayments); ok {
 			smsEnabled = p.Notifier != nil && !p.SMSFrom.IsZero()
 		}
-		b, _ := json.Marshal(map[string]any{"payment_result_sms_enabled": smsEnabled, "status": "ok", "service": "ussd-gateway", "callback_ready": true, "contract": "mightyfin-v1-proposed", "hobbiton_get_ready": true, "hobbiton_get_mode": hobbitonMode, "mode": mode, "customer_onboarding_ready": false, "lead_capture_enabled": s.Leads != nil, "payment_menu_enabled": s.Payments != nil, "financial_actions_enabled": ready, "repayment_backend": backend})
+		handoverMs := int64(0)
+		if p, ok := s.Payments.(interface{ PaymentHandoverDelay() time.Duration }); ok {
+			handoverMs = p.PaymentHandoverDelay().Milliseconds()
+		}
+		b, _ := json.Marshal(map[string]any{"payment_handover_delay_ms": handoverMs, "payment_result_sms_enabled": smsEnabled, "status": "ok", "service": "ussd-gateway", "callback_ready": true, "contract": "mightyfin-v1-proposed", "hobbiton_get_ready": true, "hobbiton_get_mode": hobbitonMode, "mode": mode, "customer_onboarding_ready": false, "lead_capture_enabled": s.Leads != nil, "payment_menu_enabled": s.Payments != nil, "financial_actions_enabled": ready, "repayment_backend": backend})
 		output(w, 200, string(b))
 		return
 	}

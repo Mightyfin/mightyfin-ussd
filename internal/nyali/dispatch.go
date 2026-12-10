@@ -5,6 +5,21 @@ import (
 	"time"
 )
 
+const DefaultHandoverDelay = 10 * time.Second
+
+// The network does not acknowledge handset closure in the supplied callback
+// protocol. Keep an explicit, configurable grace interval after response flush.
+func ParseHandoverDelay(value string) (time.Duration, error) {
+	if value == "" {
+		return DefaultHandoverDelay, nil
+	}
+	delay, err := time.ParseDuration(value)
+	if err != nil || delay < 5*time.Second || delay > 30*time.Second {
+		return 0, errors.New("payment handover delay must be between 5s and 30s")
+	}
+	return delay, nil
+}
+
 // QueueDispatch records an explicit retry; it never creates another payment.
 func (s *Store) QueueDispatch(ref string) (bool, error) {
 	s.mu.Lock()
@@ -33,7 +48,10 @@ func (s *Store) QueueDispatch(ref string) (bool, error) {
 
 // ReleaseDispatch is called only after the terminal HTTP response is flushed.
 // A short handover gap gives the mobile network time to close the USSD session.
-func (s *Store) ReleaseDispatch(ref string, now time.Time) error {
+func (s *Store) ReleaseDispatch(ref string, now time.Time, delay time.Duration) error {
+	if delay < 5*time.Second || delay > 30*time.Second {
+		return errors.New("invalid handover delay")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed || s.closed {
@@ -46,15 +64,19 @@ func (s *Store) ReleaseDispatch(ref string, now time.Time) error {
 	if r.DispatchState != "waiting_response" {
 		return nil
 	}
-	r.DispatchState, r.DispatchAfter = "queued", now.Add(2*time.Second)
+	r.DispatchState, r.DispatchAfter = "queued", now.Add(delay)
 	s.entries[ref] = r
 	return s.save()
 }
 
-// RecoverDispatch retains confirmed, never-submitted requests across a restart.
+// RecoverDispatch retains flushed, never-submitted requests across a restart.
+// An unconfirmed closing response never launches a collection after recovery.
 // Claimed operations might already have reached the provider: only reconciliation
 // or a later explicit same-reference retry may resolve/resubmit those operations.
-func (s *Store) RecoverDispatch(now time.Time) error {
+func (s *Store) RecoverDispatch(now time.Time, delay time.Duration) error {
+	if delay < 5*time.Second || delay > 30*time.Second {
+		return errors.New("invalid handover delay")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed || s.closed {
@@ -64,10 +86,14 @@ func (s *Store) RecoverDispatch(now time.Time) error {
 	for ref, r := range s.entries {
 		switch r.DispatchState {
 		case "waiting_response":
-			r.DispatchState, r.DispatchAfter = "queued", now.Add(2*time.Second)
+			// No durable evidence of a completed closing response: do not launch.
+			r.DispatchState = ""
+			if !r.DispatchRetry && r.Status == "Submitting" && r.ProviderReference == "" {
+				r.Status, r.ErrorCode = "Failed", "NOT_SUBMITTED_RESPONSE_UNCONFIRMED"
+			}
 		case "queued":
-			if r.DispatchAfter.Before(now.Add(2 * time.Second)) {
-				r.DispatchAfter = now.Add(2 * time.Second)
+			if r.DispatchAfter.Before(now.Add(delay)) {
+				r.DispatchAfter = now.Add(delay)
 			}
 		case "claimed":
 			r.DispatchState = ""

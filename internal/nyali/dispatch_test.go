@@ -22,18 +22,21 @@ func TestDispatchRecoveryNeverReplaysClaimedOperation(t *testing.T) {
 	if _, ok, err := s.ClaimDispatch(now.Add(time.Hour)); ok || err != nil {
 		t.Fatal("unflushed callback dispatched", err)
 	}
+	if err = s.ReleaseDispatch(r.Ref, now, DefaultHandoverDelay); err != nil {
+		t.Fatal(err)
+	}
 	s.Close()
 	s, err = OpenStore(path, key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.RecoverDispatch(now); err != nil {
+	if err = s.RecoverDispatch(now, DefaultHandoverDelay); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err := s.ClaimDispatch(now.Add(time.Second)); ok || err != nil {
 		t.Fatal("recovery skipped handover gap", err)
 	}
-	claimed, ok, err := s.ClaimDispatch(now.Add(3 * time.Second))
+	claimed, ok, err := s.ClaimDispatch(now.Add(DefaultHandoverDelay))
 	if !ok || err != nil || claimed.Ref != r.Ref {
 		t.Fatal(ok, err)
 	}
@@ -43,7 +46,7 @@ func TestDispatchRecoveryNeverReplaysClaimedOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err = s.RecoverDispatch(now.Add(time.Minute)); err != nil {
+	if err = s.RecoverDispatch(now.Add(time.Minute), DefaultHandoverDelay); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok, err = s.ClaimDispatch(now.Add(time.Hour)); ok || err != nil {
@@ -81,7 +84,7 @@ func TestExpiredDispatchDoesNotStartLateCharge(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err = s.ReleaseDispatch(r.Ref, now); err != nil {
+		if err = s.ReleaseDispatch(r.Ref, now, DefaultHandoverDelay); err != nil {
 			t.Fatal(err)
 		}
 		if _, ok, err := s.ClaimDispatch(now.Add(4 * time.Minute)); ok || err != nil {
@@ -94,6 +97,64 @@ func TestExpiredDispatchDoesNotStartLateCharge(t *testing.T) {
 		}
 		if r.Status != want || r.DispatchState != "" {
 			t.Fatal(retry, r.Status, r.DispatchState)
+		}
+	}
+}
+
+func TestUnconfirmedClosingResponseNeverLaunchesAfterRestart(t *testing.T) {
+	for _, retry := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), "journal.enc")
+		key := bytes.Repeat([]byte{5}, 32)
+		s, err := OpenStore(path, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, _, err := s.Reserve(Entry{Ref: "USSD-unconfirmed-response", LoanID: 42, DispatchState: "waiting_response", DispatchRetry: retry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retry {
+			r.Status = "Pending"
+			r.ProviderReference = "original-provider-reference"
+			if err = s.Update(r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.Close()
+		s, err = OpenStore(path, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		if err = s.RecoverDispatch(time.Now(), DefaultHandoverDelay); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := s.ClaimDispatch(time.Now().Add(time.Hour)); ok || err != nil {
+			t.Fatal("undelivered close triggered a payment", retry, err)
+		}
+		r, _ = s.Lookup(r.Ref)
+		want := "Failed"
+		if retry {
+			want = "Pending"
+		}
+		if r.Status != want || r.DispatchState != "" {
+			t.Fatal("changed original outcome", retry, r.Status, r.DispatchState)
+		}
+	}
+}
+
+func TestHandoverDelayBounds(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  time.Duration
+		valid bool
+	}{
+		{"", 10 * time.Second, true}, {"5s", 5 * time.Second, true}, {"10s", 10 * time.Second, true}, {"30s", 30 * time.Second, true},
+		{"0s", 0, false}, {"2s", 0, false}, {"-1s", 0, false}, {"31s", 0, false}, {"ten", 0, false},
+	} {
+		got, err := ParseHandoverDelay(tc.value)
+		if (err == nil) != tc.valid || (tc.valid && got != tc.want) {
+			t.Fatal(tc.value, got, err)
 		}
 	}
 }

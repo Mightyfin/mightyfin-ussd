@@ -13,6 +13,13 @@ import (
 type collectionResponseKey struct{}
 type collectionResponseHooks struct{ release []func() }
 
+func (p *NyaliPayments) PaymentHandoverDelay() time.Duration {
+	if p.HandoverDelay == 0 {
+		return nyali.DefaultHandoverDelay
+	}
+	return p.HandoverDelay
+}
+
 func (p *NyaliPayments) deferCollection(ctx context.Context) bool {
 	hooks, _ := ctx.Value(collectionResponseKey{}).(*collectionResponseHooks)
 	return p.DeferCollections && hooks != nil
@@ -20,10 +27,19 @@ func (p *NyaliPayments) deferCollection(ctx context.Context) bool {
 func (p *NyaliPayments) releaseAfterResponse(ctx context.Context, ref string) {
 	hooks := ctx.Value(collectionResponseKey{}).(*collectionResponseHooks)
 	hooks.release = append(hooks.release, func() {
-		if err := p.Store.ReleaseDispatch(ref, time.Now()); err != nil {
+		if err := p.Store.ReleaseDispatch(ref, time.Now(), p.PaymentHandoverDelay()); err != nil {
 			log.Printf("Nyali payment dispatch release requires review")
+		} else {
+			log.Printf("Nyali handover scheduled: ref=%s delay_ms=%d", shortPaymentRef(ref), p.PaymentHandoverDelay().Milliseconds())
 		}
 	})
+}
+
+func shortPaymentRef(ref string) string {
+	if len(ref) > 17 {
+		return ref[:17]
+	}
+	return ref
 }
 
 func (p *NyaliPayments) dispatchNext(ctx context.Context, now time.Time) {
@@ -34,6 +50,7 @@ func (p *NyaliPayments) dispatchNext(ctx context.Context, now time.Time) {
 	if err != nil || !ok {
 		return
 	}
+	log.Printf("Nyali payment dispatch started: ref=%s ready_since=%s", r.ShortRef(), r.DispatchAfter.UTC().Format(time.RFC3339Nano))
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	result, err := p.Client.Collect(callCtx, r.LoanID, r.Payer, r.Amount, r.Ref)
 	cancel()
