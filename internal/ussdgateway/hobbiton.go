@@ -225,7 +225,7 @@ func hobbitonOutput(w http.ResponseWriter, status int, text string) {
 	if strings.HasPrefix(text, "CON Loan products") {
 		screen = "products"
 	}
-	log.Printf("Hobbiton response: status=%d screen=%s terminal=%t", status, screen, strings.HasPrefix(text, "END "))
+	log.Printf("Hobbiton response: status=%d screen=%s terminal=%t flow=%s body_bytes=%d", status, screen, strings.HasPrefix(text, "END "), flow, len(strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")))
 	text = strings.TrimPrefix(strings.TrimPrefix(text, "CON "), "END ")
 	w.Header().Set("Content-Length", strconv.Itoa(len(text)))
 	output(w, status, text)
@@ -253,7 +253,7 @@ func hobbitonOutcome(text string) string {
 		return "payment_amount"
 	case strings.Contains(text, "Pay ZMW"):
 		return "payment_confirmation"
-	case strings.Contains(text, "Payment request saved"):
+	case strings.Contains(text, "Please wait a few seconds for the mobile-money prompt") || strings.Contains(text, "Payment request saved"):
 		return "payment_queued_after_close"
 	case strings.Contains(text, "Your original payment request will be retried"):
 		return "payment_retry_queued_after_close"

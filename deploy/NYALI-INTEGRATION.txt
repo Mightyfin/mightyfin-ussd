@@ -205,7 +205,7 @@ It does not alter payment result evidence, dedupe keys, or resend old messages.
 
 USSD-to-wallet session handover (10 December 2026)
 Production Hobbiton confirmations now save an encrypted dispatch intent and return
-HTTP 200, FreeFlow FB and a short "Payment request saved" message before calling
+HTTP 200, FreeFlow FB and a short waiting message before calling
 Nyali collections. The response has an explicit Content-Length and is flushed.
 Only after that flush is the saved command released, with a two-second handover
 gap. A separate worker performs the provider call outside the handset callback

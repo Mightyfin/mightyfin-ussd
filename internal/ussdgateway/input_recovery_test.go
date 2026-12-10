@@ -52,7 +52,7 @@ func TestPaymentMistakesPreserveStepAndRequireExplicitConfirmation(t *testing.T)
 		t.Fatal("review details lost")
 	}
 	w := hobby(s, sid, phone, "1", "2")
-	if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), "Payment request saved") || len(p.Store.Snapshot()) != 1 || api.calls != 0 {
+	if w.Code != 200 || w.Header().Get("FreeFlow") != "FB" || !strings.Contains(w.Body.String(), "Please wait a few seconds") || len(p.Store.Snapshot()) != 1 || api.calls != 0 {
 		t.Fatal("corrected confirmation failed", w.Code, w.Body.String())
 	}
 }
